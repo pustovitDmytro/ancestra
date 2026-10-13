@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, type MouseEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type MouseEvent } from 'react';
 import {
   Background,
   BackgroundVariant,
@@ -329,17 +329,19 @@ export function FamilyTreeCanvas({
     () => computeFamilyLayout(visibleTree, { anchorId: focusedId ?? undefined }),
     [visibleTree, focusedId]
   );
-  const dataCache = useRef<NodeDataCache>(new Map());
+  const dataCache = useMemo<NodeDataCache>(() => new Map(), []);
   const graph = useMemo(
-    () => buildGraph(visibleTree, layout, selectedId, search, dataCache.current),
-    [visibleTree, layout, selectedId, search]
+    () => buildGraph(visibleTree, layout, selectedId, search, dataCache),
+    [visibleTree, layout, selectedId, search, dataCache]
   );
 
   const [nodes, setNodes, onNodesChange] = useNodesState(graph.nodes);
   const [edges, setEdges, onEdgesChange] = useEdgesState(graph.edges);
 
   const edgesRef = useRef(edges);
-  edgesRef.current = edges;
+  useLayoutEffect(() => {
+    edgesRef.current = edges;
+  }, [edges]);
 
   const syncGeometryFromNodes = useCallback(
     (liveNodes: Node[], updateHubNodes = false) => {

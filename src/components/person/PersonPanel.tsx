@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { Silhouette } from '@/components/avatar/Silhouette';
 import { TreeStats } from '@/components/stats/TreeStats';
 import { compressImage } from '@/lib/image';
@@ -50,49 +50,7 @@ export function PersonPanel({ personId, onClose }: Props) {
 
   const person = personId ? tree.persons[personId] : null;
 
-  const [draft, setDraft] = useState<Draft | null>(null);
-  const [gender, setGender] = useState<Gender | ''>('');
   const fileRef = useRef<HTMLInputElement>(null);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const dirty = useRef<{ id: PersonId; draft: Draft } | null>(null);
-  /** What this panel last wrote, to tell our own saves from undo or other edits */
-  const written = useRef<Draft | null>(null);
-
-  const flush = (final: boolean) => {
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = null;
-    const pending = dirty.current;
-    if (!pending) return;
-    if (final) dirty.current = null;
-    const patch: Partial<Person> = {};
-    for (const f of TEXT_FIELDS) {
-      (patch as Record<TextField, string | undefined>)[f] = fieldValue(f, pending.draft[f], final);
-    }
-    written.current = { ...pending.draft };
-    updatePerson(pending.id, patch, { coalesce: `edit:${pending.id}` });
-  };
-  const flushRef = useRef(flush);
-  flushRef.current = flush;
-
-  // Save what was typed when switching people or closing the panel.
-  useEffect(() => () => flushRef.current(true), [personId]);
-
-  useEffect(() => {
-    if (!person) return;
-    setGender(person.gender ?? '');
-    const stored = draftOf(person);
-    const ours = written.current;
-    // Our own live save echoing back: keep the local text exactly as typed.
-    const echo =
-      dirty.current?.id === person.id &&
-      ours !== null &&
-      TEXT_FIELDS.every((f) => (fieldValue(f, ours[f], false) ?? '') === stored[f]);
-    if (echo) {
-      return;
-    }
-    written.current = null;
-    setDraft(stored);
-  }, [person]);
 
   const others = useMemo(
     () => Object.values(tree.persons).filter((p) => p.id !== personId),
@@ -123,27 +81,6 @@ export function PersonPanel({ personId, onClose }: Props) {
       </aside>
     );
   }
-
-  const current = draft ?? draftOf(person);
-
-  const onField = (field: TextField, value: string) => {
-    const next = { ...current, [field]: value };
-    setDraft(next);
-    dirty.current = { id: personId, draft: next };
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => flushRef.current(false), SAVE_DELAY_MS);
-  };
-
-  const field = (name: TextField) => ({
-    value: current[name],
-    onChange: (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => onField(name, e.target.value),
-    onBlur: () => flush(true),
-  });
-
-  const onGenderChange = (next: Gender | '') => {
-    setGender(next);
-    updatePerson(personId, { gender: next || undefined });
-  };
 
   const onPhoto = (e: ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0];
@@ -204,83 +141,7 @@ export function PersonPanel({ personId, onClose }: Props) {
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-3">
-          <label className="block col-span-2 sm:col-span-1">
-            <span className="text-xs font-medium text-ink-muted">First name</span>
-            <input
-              {...field('firstName')}
-              className="mt-1 w-full rounded-xl border border-border bg-surface-muted px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent/30"
-            />
-          </label>
-          <label className="block col-span-2 sm:col-span-1">
-            <span className="text-xs font-medium text-ink-muted">Last name</span>
-            <input
-              {...field('lastName')}
-              className="mt-1 w-full rounded-xl border border-border bg-surface-muted px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent/30"
-            />
-          </label>
-          <label className="block col-span-2 sm:col-span-1">
-            <span className="text-xs font-medium text-ink-muted">Suffix</span>
-            <input
-              {...field('nameSuffix')}
-              placeholder="e.g. Jr"
-              className="mt-1 w-full rounded-xl border border-border bg-surface-muted px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent/30"
-            />
-          </label>
-          <div className="hidden sm:block" />
-          <label className="block">
-            <span className="text-xs font-medium text-ink-muted">Birth</span>
-            <input
-              {...field('birthDate')}
-              placeholder="e.g. 1924"
-              className="mt-1 w-full rounded-xl border border-border bg-surface-muted px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent/30"
-            />
-          </label>
-          <label className="block">
-            <span className="text-xs font-medium text-ink-muted">Death</span>
-            <input
-              {...field('deathDate')}
-              placeholder="optional"
-              className="mt-1 w-full rounded-xl border border-border bg-surface-muted px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent/30"
-            />
-          </label>
-          <div className="col-span-2">
-            <span className="text-xs font-medium text-ink-muted">Gender</span>
-            <div className="mt-1 inline-flex rounded-xl border border-border bg-surface-muted p-0.5 text-sm">
-              {([
-                ['', 'Unknown'],
-                ['male', 'Male'],
-                ['female', 'Female'],
-              ] as Array<[Gender | '', string]>).map(([value, label]) => {
-                const active = gender === value;
-                return (
-                  <button
-                    key={value || 'unknown'}
-                    type="button"
-                    onClick={() => onGenderChange(value)}
-                    className={[
-                      'rounded-lg px-3 py-1.5 transition',
-                      active
-                        ? 'bg-surface text-ink shadow-sm'
-                        : 'text-ink-muted hover:text-ink',
-                    ].join(' ')}
-                  >
-                    {label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-
-        <label className="block">
-          <span className="text-xs font-medium text-ink-muted">Notes</span>
-          <textarea
-            {...field('notes')}
-            rows={4}
-            className="mt-1 w-full rounded-xl border border-border bg-surface-muted px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent/30 resize-y min-h-[96px]"
-          />
-        </label>
+        <PersonFields key={person.id} person={person} />
 
         <section>
           <h3 className="text-xs font-semibold uppercase tracking-wide text-ink-muted mb-2">Parents</h3>
@@ -410,6 +271,136 @@ export function PersonPanel({ personId, onClose }: Props) {
         </button>
       </div>
     </aside>
+  );
+}
+
+/** Text fields edited in place: saved while typing, one undo step per editing burst */
+function PersonFields({ person }: { person: Person }) {
+  const updatePerson = useTreeStore((s) => s.updatePerson);
+  const [draft, setDraft] = useState(() => draftOf(person));
+  const [seen, setSeen] = useState(person);
+  const latest = useRef(draft);
+
+  // Undo or another edit changed the person: show it, unless it is our own save coming back.
+  if (person !== seen) {
+    setSeen(person);
+    const stored = draftOf(person);
+    const echo = TEXT_FIELDS.every((f) => (fieldValue(f, draft[f], false) ?? '') === stored[f]);
+    if (!echo) setDraft(stored);
+  }
+
+  const save = useCallback(
+    (values: Draft, final: boolean) => {
+      const patch: Partial<Person> = {};
+      for (const f of TEXT_FIELDS) {
+        (patch as Record<TextField, string | undefined>)[f] = fieldValue(f, values[f], final);
+      }
+      updatePerson(person.id, patch, { coalesce: `edit:${person.id}` });
+    },
+    [person.id, updatePerson]
+  );
+
+  useEffect(() => {
+    latest.current = draft;
+    const t = setTimeout(() => save(draft, false), SAVE_DELAY_MS);
+    return () => clearTimeout(t);
+  }, [draft, save]);
+
+  // Keep what was typed when the panel closes or switches to someone else.
+  useEffect(() => () => save(latest.current, true), [save]);
+
+  const field = (name: TextField) => ({
+    value: draft[name],
+    onChange: (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
+      setDraft((d) => ({ ...d, [name]: e.target.value })),
+    onBlur: () => {
+      const trimmed = { ...draft };
+      for (const f of TEXT_FIELDS) trimmed[f] = trimmed[f].trim();
+      setDraft(trimmed);
+      save(trimmed, true);
+    },
+  });
+
+  return (
+    <>
+    <div className="grid grid-cols-2 gap-3">
+      <label className="block col-span-2 sm:col-span-1">
+        <span className="text-xs font-medium text-ink-muted">First name</span>
+        <input
+          {...field('firstName')}
+          className="mt-1 w-full rounded-xl border border-border bg-surface-muted px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent/30"
+        />
+      </label>
+      <label className="block col-span-2 sm:col-span-1">
+        <span className="text-xs font-medium text-ink-muted">Last name</span>
+        <input
+          {...field('lastName')}
+          className="mt-1 w-full rounded-xl border border-border bg-surface-muted px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent/30"
+        />
+      </label>
+      <label className="block col-span-2 sm:col-span-1">
+        <span className="text-xs font-medium text-ink-muted">Suffix</span>
+        <input
+          {...field('nameSuffix')}
+          placeholder="e.g. Jr"
+          className="mt-1 w-full rounded-xl border border-border bg-surface-muted px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent/30"
+        />
+      </label>
+      <div className="hidden sm:block" />
+      <label className="block">
+        <span className="text-xs font-medium text-ink-muted">Birth</span>
+        <input
+          {...field('birthDate')}
+          placeholder="e.g. 1924"
+          className="mt-1 w-full rounded-xl border border-border bg-surface-muted px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent/30"
+        />
+      </label>
+      <label className="block">
+        <span className="text-xs font-medium text-ink-muted">Death</span>
+        <input
+          {...field('deathDate')}
+          placeholder="optional"
+          className="mt-1 w-full rounded-xl border border-border bg-surface-muted px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent/30"
+        />
+      </label>
+      <div className="col-span-2">
+        <span className="text-xs font-medium text-ink-muted">Gender</span>
+        <div className="mt-1 inline-flex rounded-xl border border-border bg-surface-muted p-0.5 text-sm">
+          {([
+            ['', 'Unknown'],
+            ['male', 'Male'],
+            ['female', 'Female'],
+          ] as Array<[Gender | '', string]>).map(([value, label]) => {
+            const active = (person.gender ?? '') === value;
+            return (
+              <button
+                key={value || 'unknown'}
+                type="button"
+                onClick={() => updatePerson(person.id, { gender: value || undefined })}
+                className={[
+                  'rounded-lg px-3 py-1.5 transition',
+                  active
+                    ? 'bg-surface text-ink shadow-sm'
+                    : 'text-ink-muted hover:text-ink',
+                ].join(' ')}
+              >
+                {label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+
+    <label className="block">
+      <span className="text-xs font-medium text-ink-muted">Notes</span>
+      <textarea
+        {...field('notes')}
+        rows={4}
+        className="mt-1 w-full rounded-xl border border-border bg-surface-muted px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent/30 resize-y min-h-[96px]"
+      />
+    </label>
+    </>
   );
 }
 

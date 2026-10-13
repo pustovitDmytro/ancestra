@@ -954,9 +954,7 @@ export function computeFamilyLayout(
       positions.set(partner, { x: baseX + NODE_W + PARTNER_GAP, y });
       placed.add(partner);
     }
-    let left = leftX;
-    let right = rightX + NODE_W;
-    registerRow(y, left, right);
+    registerRow(y, leftX, rightX + NODE_W);
   }
 
   /**

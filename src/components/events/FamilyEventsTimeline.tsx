@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { PersonPanel } from '@/components/person/PersonPanel';
 import {
   collectTimelineEvents,
@@ -35,16 +35,13 @@ export function FamilyEventsTimeline() {
     );
   }, [allEvents]);
 
-  useEffect(() => {
-    if (typeFilter !== 'all' && !availableTypes.includes(typeFilter)) {
-      setTypeFilter('all');
-    }
-  }, [typeFilter, availableTypes]);
+  // A filter for a type that no longer exists shows everything instead of nothing.
+  const activeFilter = typeFilter !== 'all' && !availableTypes.includes(typeFilter) ? 'all' : typeFilter;
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return allEvents.filter((event) => {
-      if (!eventMatchesFilter(event, typeFilter)) return false;
+      if (!eventMatchesFilter(event, activeFilter)) return false;
       if (!q) return true;
       const haystack = [
         eventTypeLabel(event),
@@ -58,11 +55,11 @@ export function FamilyEventsTimeline() {
         .toLowerCase();
       return haystack.includes(q);
     });
-  }, [allEvents, typeFilter, query, tree.persons]);
+  }, [allEvents, activeFilter, query, tree.persons]);
 
   const groups = useMemo(() => groupEventsByYear(filtered), [filtered]);
 
-  const hasActiveFilters = typeFilter !== 'all' || query.trim() !== '';
+  const hasActiveFilters = activeFilter !== 'all' || query.trim() !== '';
 
   return (
     <div className="flex flex-1 flex-col lg:flex-row min-h-0">
@@ -113,7 +110,7 @@ export function FamilyEventsTimeline() {
             <label className="flex items-center gap-2 text-sm">
               <span className="text-xs font-medium text-ink-muted">Type</span>
               <select
-                value={typeFilter}
+                value={activeFilter}
                 onChange={(e) => setTypeFilter(e.target.value)}
                 className="rounded-xl border border-border bg-surface px-2.5 py-1.5 text-sm outline-none focus:ring-2 focus:ring-accent/30"
               >

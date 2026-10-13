@@ -72,7 +72,7 @@ function mergeLines<V>(
 
 function linesFromText(text: string): GedLine[] {
   const tokens: Array<{ token: Token; value: string }> = [];
-  for (const raw of text.replace(/^﻿/, '').split(LINE_BREAK)) {
+  for (const raw of text.replace(/^\uFEFF/, '').split(LINE_BREAK)) {
     const token = tokenize(raw);
     if (token) tokens.push({ token, value: raw.slice(token.valueStart) });
   }
