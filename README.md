@@ -29,17 +29,17 @@ The built assets are static; there is no service worker, so the app needs the se
 
 ## Stack
 
-- React 18 + Vite + TypeScript  
-- Tailwind CSS  
-- Zustand (state + undo/redo)  
-- Dexie.js (IndexedDB)  
-- React Flow (`@xyflow/react`) for the graph  
+- React 18 + Vite + TypeScript
+- Tailwind CSS
+- Zustand (state + undo/redo)
+- Dexie.js (IndexedDB)
+- React Flow (`@xyflow/react`) for the graph
 
 ## Data
 
-- **Autosave**: every change is debounced and written to IndexedDB.  
-- **Import**: GEDCOM (`.ged`) or JSON (same shape as **Export JSON**).  
-- **Export**: JSON (primary) or GEDCOM.  
+- **Autosave**: every change is debounced and written to IndexedDB.
+- **Import**: GEDCOM (`.ged`) or JSON (same shape as **Export JSON**).
+- **Export**: JSON (primary) or GEDCOM.
 - **Sample**: toolbar **Load sample** or empty-state **Load sample tree** — or use `public/sample-tree.json`.
 
 ## GEDCOM

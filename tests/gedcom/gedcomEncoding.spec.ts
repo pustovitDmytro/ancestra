@@ -14,21 +14,36 @@ const byName = (tree: TreeState, first: string) => people(tree).find((p) => p.fi
 describe('GEDCOM input', () => {
   it('reads files with CR-only line breaks', () => {
     const tree = parseGedcom('0 HEAD\r0 @I1@ INDI\r1 NAME Ann /Lee/\r1 SEX F\r0 TRLR\r');
-    expect(people(tree).map((p) => [p.firstName, p.lastName, p.gender])).toEqual([['Ann', 'Lee', 'female']]);
+    expect(people(tree).map((p) => [p.firstName, p.lastName, p.gender])).toEqual([
+      ['Ann', 'Lee', 'female'],
+    ]);
   });
 
   it('decodes a windows-1251 file by its CHAR header', () => {
     // "Іван /Петренко/" in windows-1251
     const ivan = [0xb2, 0xe2, 0xe0, 0xed];
     const petrenko = [0xcf, 0xe5, 0xf2, 0xf0, 0xe5, 0xed, 0xea, 0xee];
-    const bytes = file('0 HEAD\r\n1 CHAR WINDOWS-1251\r\n0 @I1@ INDI\r\n1 NAME ', ivan, ' /', petrenko, '/\r\n0 TRLR\r\n');
+    const bytes = file(
+      '0 HEAD\r\n1 CHAR WINDOWS-1251\r\n0 @I1@ INDI\r\n1 NAME ',
+      ivan,
+      ' /',
+      petrenko,
+      '/\r\n0 TRLR\r\n'
+    );
     const [p] = people(parseGedcom(bytes));
     expect([p!.firstName, p!.lastName]).toEqual(['Іван', 'Петренко']);
   });
 
   it('decodes ANSEL with combining marks before the letter', () => {
     // "Mu<diaeresis>ller" and "<L-stroke>o<acute>dz"
-    const bytes = file('0 HEAD\n1 CHAR ANSEL\n0 @I1@ INDI\n1 NAME Hans /M', [0xe8], 'uller/\n1 BIRT\n2 PLAC ', [0xa1], [0xe2], 'odz\n0 TRLR\n');
+    const bytes = file(
+      '0 HEAD\n1 CHAR ANSEL\n0 @I1@ INDI\n1 NAME Hans /M',
+      [0xe8],
+      'uller/\n1 BIRT\n2 PLAC ',
+      [0xa1],
+      [0xe2],
+      'odz\n0 TRLR\n'
+    );
     const tree = parseGedcom(bytes);
     expect(byName(tree, 'Hans').lastName).toBe('Müller');
     expect(tree.events[0]!.place).toBe('Łódz');
@@ -36,7 +51,13 @@ describe('GEDCOM input', () => {
 
   it('joins a UTF-8 character split across CONC lines', () => {
     // "Київ" with the two bytes of "ї" split between lines
-    const bytes = file('0 HEAD\n1 CHAR UTF-8\n0 @I1@ INDI\n1 NAME Ann /Lee/\n1 NOTE Born in Ки', [0xd1], '\n2 CONC ', [0x97], 'в, Ukraine\n0 TRLR\n');
+    const bytes = file(
+      '0 HEAD\n1 CHAR UTF-8\n0 @I1@ INDI\n1 NAME Ann /Lee/\n1 NOTE Born in Ки',
+      [0xd1],
+      '\n2 CONC ',
+      [0x97],
+      'в, Ukraine\n0 TRLR\n'
+    );
     expect(people(parseGedcom(bytes))[0]!.notes).toBe('Born in Київ, Ukraine');
   });
 
@@ -57,18 +78,27 @@ describe('GEDCOM input', () => {
   });
 
   it('continues a long place with CONC', () => {
-    const tree = parseGedcom(['0 @I1@ INDI', '1 NAME Ann /Lee/', '1 BIRT', '2 PLAC Saint Peters', '3 CONC burg'].join('\n'));
+    const tree = parseGedcom(
+      ['0 @I1@ INDI', '1 NAME Ann /Lee/', '1 BIRT', '2 PLAC Saint Peters', '3 CONC burg'].join('\n')
+    );
     expect(tree.events[0]!.place).toBe('Saint Petersburg');
   });
 
   it('links a child to every family listed in FAMC', () => {
     const tree = parseGedcom(
       [
-        '0 @I1@ INDI', '1 NAME Bio /Mum/',
-        '0 @I2@ INDI', '1 NAME Step /Mum/',
-        '0 @I3@ INDI', '1 NAME Kid /Lee/', '1 FAMC @F1@', '1 FAMC @F2@',
-        '0 @F1@ FAM', '1 WIFE @I1@',
-        '0 @F2@ FAM', '1 WIFE @I2@',
+        '0 @I1@ INDI',
+        '1 NAME Bio /Mum/',
+        '0 @I2@ INDI',
+        '1 NAME Step /Mum/',
+        '0 @I3@ INDI',
+        '1 NAME Kid /Lee/',
+        '1 FAMC @F1@',
+        '1 FAMC @F2@',
+        '0 @F1@ FAM',
+        '1 WIFE @I1@',
+        '0 @F2@ FAM',
+        '1 WIFE @I2@',
       ].join('\n')
     );
     const kid = byName(tree, 'Kid').id;
@@ -76,7 +106,9 @@ describe('GEDCOM input', () => {
   });
 
   it('keeps a name suffix apart from the surname', () => {
-    const tree = parseGedcom(['0 @I1@ INDI', '1 NAME John /Doe/ Jr', '1 NAME Johnny /Doe/'].join('\n'));
+    const tree = parseGedcom(
+      ['0 @I1@ INDI', '1 NAME John /Doe/ Jr', '1 NAME Johnny /Doe/'].join('\n')
+    );
     const p = people(tree)[0]!;
     expect([p.firstName, p.lastName, p.nameSuffix]).toEqual(['John', 'Doe', 'Jr']);
   });
@@ -86,7 +118,9 @@ describe('GEDCOM input', () => {
   });
 
   it('counts a death without a date as deceased', () => {
-    const tree = parseGedcom(['0 @I1@ INDI', '1 NAME Ann /Lee/', '1 DEAT Y', '0 @I2@ INDI', '1 NAME Bob /Lee/'].join('\n'));
+    const tree = parseGedcom(
+      ['0 @I1@ INDI', '1 NAME Ann /Lee/', '1 DEAT Y', '0 @I2@ INDI', '1 NAME Bob /Lee/'].join('\n')
+    );
     expect(computeTreeStats(tree)).toEqual({ total: 2, living: 1, deceased: 1 });
   });
 });
@@ -124,7 +158,11 @@ describe('GEDCOM output', () => {
     const lines = exportGedcom(tree).split('\n');
     expect(lines).toContain('1 HUSB @I2@');
     expect(lines).toContain('1 WIFE @I1@');
-    const indi = (xref: string) => lines.slice(lines.indexOf(`0 ${xref} INDI`) + 1).join('\n').split('\n0 ')[0];
+    const indi = (xref: string) =>
+      lines
+        .slice(lines.indexOf(`0 ${xref} INDI`) + 1)
+        .join('\n')
+        .split('\n0 ')[0];
     expect(indi('@I1@')).toContain('1 FAMS @F4@');
     expect(indi('@I3@')).toContain('1 FAMC @F4@');
     expect(lines).toContain('2 VERS 5.5.1');

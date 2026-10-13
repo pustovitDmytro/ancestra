@@ -21,7 +21,9 @@ export function Header() {
           </div>
           <div className="min-w-0">
             <h1 className="text-base font-semibold tracking-tight text-ink truncate">Ancestra</h1>
-            <p className="text-xs text-ink-muted hidden sm:block">Private family trees, stored in your browser</p>
+            <p className="text-xs text-ink-muted hidden sm:block">
+              Private family trees, stored in your browser
+            </p>
           </div>
         </div>
 
@@ -38,9 +40,7 @@ export function Header() {
                 onClick={() => setView(id)}
                 className={[
                   'rounded-lg px-3 py-1.5 text-sm font-medium transition',
-                  active
-                    ? 'bg-surface text-ink shadow-sm'
-                    : 'text-ink-muted hover:text-ink',
+                  active ? 'bg-surface text-ink shadow-sm' : 'text-ink-muted hover:text-ink',
                 ].join(' ')}
               >
                 {label}
@@ -63,9 +63,7 @@ export function Header() {
                   onClick={() => setView(id)}
                   className={[
                     'rounded-lg px-2.5 py-1.5 text-xs font-medium transition',
-                    active
-                      ? 'bg-surface text-ink shadow-sm'
-                      : 'text-ink-muted hover:text-ink',
+                    active ? 'bg-surface text-ink shadow-sm' : 'text-ink-muted hover:text-ink',
                   ].join(' ')}
                 >
                   {label}

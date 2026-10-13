@@ -26,7 +26,11 @@ export function TreeStats({ compact = false }: Props) {
       aria-label="Tree statistics"
       className={compact ? 'shrink-0' : 'shrink-0 border-b border-border bg-surface-muted/30 p-4'}
     >
-      {!compact && <h3 className="text-xs font-semibold uppercase tracking-wide text-ink-muted mb-3">Overview</h3>}
+      {!compact && (
+        <h3 className="text-xs font-semibold uppercase tracking-wide text-ink-muted mb-3">
+          Overview
+        </h3>
+      )}
       <dl className="grid grid-cols-3 gap-2">
         <StatItem label="People" value={stats.total} />
         <StatItem label="Living" value={stats.living} />

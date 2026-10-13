@@ -30,7 +30,8 @@ export function isSafePhotoDataUrl(url: string): boolean {
 
 function normalizePerson(key: string, raw: unknown): Person | null {
   if (!isObject(raw)) return null;
-  const gender = raw.gender === 'male' || raw.gender === 'female' ? (raw.gender as Gender) : undefined;
+  const gender =
+    raw.gender === 'male' || raw.gender === 'female' ? (raw.gender as Gender) : undefined;
   const photo = str(raw.photoDataUrl);
   const person: Person = {
     id: key,
@@ -105,7 +106,14 @@ export function normalizeTree(raw: unknown): NormalizeResult {
     const parentId = isObject(l) ? str(l.parentId) : undefined;
     const childId = isObject(l) ? str(l.childId) : undefined;
     const key = `${parentId}|${childId}`;
-    if (!id || !parentId || !childId || !persons[parentId] || !persons[childId] || linkKeys.has(key)) {
+    if (
+      !id ||
+      !parentId ||
+      !childId ||
+      !persons[parentId] ||
+      !persons[childId] ||
+      linkKeys.has(key)
+    ) {
       removed++;
       continue;
     }

@@ -18,7 +18,11 @@ export class ErrorBoundary extends Component<Props, State> {
   }
 
   private exportJson = () => {
-    downloadFile('ancestra-tree.json', 'application/json', exportTreeJson(useTreeStore.getState().tree));
+    downloadFile(
+      'ancestra-tree.json',
+      'application/json',
+      exportTreeJson(useTreeStore.getState().tree)
+    );
   };
 
   private reset = () => {
@@ -37,7 +41,8 @@ export class ErrorBoundary extends Component<Props, State> {
         <div className="max-w-md rounded-2xl border border-border bg-surface-muted p-6 text-sm">
           <h2 className="text-base font-semibold text-ink">Something went wrong</h2>
           <p className="mt-2 text-ink-muted">
-            Your tree is still stored in this browser. Export it as JSON to keep a copy, then try again.
+            Your tree is still stored in this browser. Export it as JSON to keep a copy, then try
+            again.
           </p>
           <pre className="mt-3 max-h-32 overflow-auto rounded-lg bg-surface p-2 text-xs text-ink-muted">
             {error.message}

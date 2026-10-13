@@ -32,13 +32,7 @@ import { PedigreeEdge } from './PedigreeEdge';
 const nodeTypes = { person: PersonNode };
 const edgeTypes = { pedigree: PedigreeEdge };
 
-function FitViewHelper({
-  count,
-  screenshotMode,
-}: {
-  count: number;
-  screenshotMode?: boolean;
-}) {
+function FitViewHelper({ count, screenshotMode }: { count: number; screenshotMode?: boolean }) {
   const { fitView } = useReactFlow();
   useEffect(() => {
     const t = requestAnimationFrame(() => {
@@ -108,9 +102,7 @@ function buildGraph(
   const genVals = [...genMap.values()];
   const minGen = genVals.length ? Math.min(...genVals) : 0;
   const q = search.trim().toLowerCase();
-  const lineage = selectedId
-    ? computeLineage(tree, selectedId)
-    : new Set<string>();
+  const lineage = selectedId ? computeLineage(tree, selectedId) : new Set<string>();
   const nodes: Node[] = Object.values(tree.persons).map((p) => {
     const name = personDisplayName(p).toLowerCase();
     const dimBySearch = q.length > 0 && !name.includes(q);
@@ -200,11 +192,7 @@ function buildGraph(
         fam.parents.some((id) => lineage.has(id)) &&
         (famChildInLineage || childless);
       const spineEdge = isSpineFam || active;
-      const couplePath = coupleConnectorPath(
-        parentBottoms[0]!,
-        parentBottoms[1]!,
-        hubY
-      );
+      const couplePath = coupleConnectorPath(parentBottoms[0]!, parentBottoms[1]!, hubY);
       edges.push({
         id: `fm-${familyNodeId}`,
         source: fam.parents[0]!,
@@ -233,9 +221,7 @@ function buildGraph(
       const parentBottom = parentBottoms[i]!;
       if (fam.parents.length === 2) continue;
       const active =
-        selectedId !== null &&
-        lineage.has(parentId) &&
-        (famChildInLineage || childless);
+        selectedId !== null && lineage.has(parentId) && (famChildInLineage || childless);
       const spineEdge = isSpineFam || active;
       const dropPath = parentDropPath(parentBottom, hubY);
       if (!dropPath) continue;
@@ -266,10 +252,7 @@ function buildGraph(
       const childPos = positions.get(childId);
       if (!childPos) continue;
       const childTop = personAnchor(childPos.x, childPos.y, spine.has(childId), 'top');
-      const active =
-        selectedId !== null &&
-        lineage.has(childId) &&
-        famParentInLineage;
+      const active = selectedId !== null && lineage.has(childId) && famParentInLineage;
       const spineEdge = isSpineFam || active;
       edges.push({
         id: `fc-${familyNodeId}-${childId}`,
@@ -323,7 +306,7 @@ export function FamilyTreeCanvas({
     return filterTreeToIds(tree, computeLineage(tree, focusedId));
   }, [tree, focusedId]);
 
-  const focusedPerson = focusedId ? tree.persons[focusedId] ?? null : null;
+  const focusedPerson = focusedId ? (tree.persons[focusedId] ?? null) : null;
 
   const layout = useMemo(
     () => computeFamilyLayout(visibleTree, { anchorId: focusedId ?? undefined }),
@@ -385,9 +368,7 @@ export function FamilyTreeCanvas({
   }, [selectPerson]);
 
   const fitKey =
-    Object.keys(visibleTree.persons).length +
-    visibleTree.parentChild.length +
-    (focusedId ? 1 : 0);
+    Object.keys(visibleTree.persons).length + visibleTree.parentChild.length + (focusedId ? 1 : 0);
 
   return (
     <div className="family-tree-canvas h-full w-full overflow-hidden rounded-2xl border border-[#C5A059]/25 bg-[#121212] shadow-[inset_0_0_80px_rgba(0,0,0,0.45)]">

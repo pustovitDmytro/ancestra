@@ -168,7 +168,9 @@ describe('family tree layout invariants', () => {
           continue;
         }
         it(`holds ${rule}`, () => {
-          const hits = violations.filter((v) => v.rule === rule).map((v) => formatLayoutViolation(v, tree));
+          const hits = violations
+            .filter((v) => v.rule === rule)
+            .map((v) => formatLayoutViolation(v, tree));
           expect(hits).toEqual([]);
         });
       }
@@ -194,9 +196,7 @@ describe('family tree layout invariants', () => {
         expect(motherPos.x - (fatherPos.x + NODE_W)).toBeCloseTo(PARTNER_GAP, 0);
 
         const parentsCx =
-          (layoutNodeCenterX(layout, fatherId)! +
-            layoutNodeCenterX(layout, motherId)!) /
-          2;
+          (layoutNodeCenterX(layout, fatherId)! + layoutNodeCenterX(layout, motherId)!) / 2;
         const childCx = layoutNodeCenterX(layout, proband)!;
         expect(Math.abs(parentsCx - childCx)).toBeLessThan(8);
       });
@@ -241,7 +241,6 @@ describe('family tree layout invariants', () => {
     });
   }
 });
-
 
 describe('layout robustness', () => {
   it('finishes on a parent-child loop instead of recursing forever', () => {

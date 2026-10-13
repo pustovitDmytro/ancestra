@@ -45,7 +45,11 @@ export function layoutNodeCenterX(layout: LayoutResult, personId: PersonId): num
   return pos.x + nodeW(personId, layout) / 2;
 }
 
-function coupleSlotsByPosition(layout: LayoutResult, a: PersonId, b: PersonId): { left: PersonId; right: PersonId } {
+function coupleSlotsByPosition(
+  layout: LayoutResult,
+  a: PersonId,
+  b: PersonId
+): { left: PersonId; right: PersonId } {
   const posA = layout.positions.get(a);
   const posB = layout.positions.get(b);
   if (!posA || !posB) return { left: a, right: b };
@@ -80,7 +84,13 @@ export type LayoutRule = (typeof LAYOUT_RULES)[number];
 export type LayoutViolation =
   | { rule: 'children-below-parents'; parentId: PersonId; childId: PersonId; detail: string }
   | { rule: 'married-adjacent'; aId: PersonId; bId: PersonId; detail: string }
-  | { rule: 'branch-separation'; coupleA: PersonId; coupleB: PersonId; personId: PersonId; detail: string }
+  | {
+      rule: 'branch-separation';
+      coupleA: PersonId;
+      coupleB: PersonId;
+      personId: PersonId;
+      detail: string;
+    }
   | { rule: 'child-centered'; childId: PersonId; detail: string }
   | { rule: 'no-overlap'; aId: PersonId; bId: PersonId; detail: string };
 

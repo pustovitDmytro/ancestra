@@ -5,7 +5,11 @@
  */
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, relative } from 'node:path';
-import { collectLayoutViolations, formatLayoutViolation, LAYOUT_RULES } from '@/lib/layoutAssertions';
+import {
+  collectLayoutViolations,
+  formatLayoutViolation,
+  LAYOUT_RULES,
+} from '@/lib/layoutAssertions';
 import { computeFamilyLayout } from '@/lib/layoutTree';
 import { personDisplayName } from '@/lib/treeOps';
 import { parseGedcom } from '@/services/gedcom';
@@ -49,7 +53,9 @@ for (const file of files) {
     `\n[cross-generation marriages] ${crossGenerationMarriages.length} — partners kept on different rows`
   );
   for (const [a, b] of crossGenerationMarriages) {
-    console.log(`  ${name(a)} (gen ${layout.generations.get(a)}) + ${name(b)} (gen ${layout.generations.get(b)})`);
+    console.log(
+      `  ${name(a)} (gen ${layout.generations.get(a)}) + ${name(b)} (gen ${layout.generations.get(b)})`
+    );
   }
   console.log(
     `\n[intermarried siblings] ${intermarriedSiblings.length} — siblings of both partners of a spine couple married to each other`

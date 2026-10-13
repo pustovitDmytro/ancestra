@@ -19,7 +19,10 @@ async function bootstrap() {
       store.hydrateTree(ensureTreeEvents(tree));
       if (removed > 0) {
         console.warn(`Removed ${removed} broken records from the saved tree`);
-        store.setPersistence('ok', `${removed} broken links or records were removed from your saved tree.`);
+        store.setPersistence(
+          'ok',
+          `${removed} broken links or records were removed from your saved tree.`
+        );
       }
     }
   } catch (err) {

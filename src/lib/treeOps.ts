@@ -81,7 +81,11 @@ export function removePersonOp(tree: TreeState, id: PersonId): boolean {
 }
 
 /** True when `ancestorId` is `personId` itself or reachable from it through parent links */
-export function isAncestorOrSelf(tree: TreeState, ancestorId: PersonId, personId: PersonId): boolean {
+export function isAncestorOrSelf(
+  tree: TreeState,
+  ancestorId: PersonId,
+  personId: PersonId
+): boolean {
   if (ancestorId === personId) return true;
   const parentsOf = new Map<PersonId, PersonId[]>();
   for (const l of tree.parentChild) {
@@ -108,9 +112,7 @@ export function addParentChildOp(tree: TreeState, parentId: PersonId, childId: P
   if (!tree.persons[parentId] || !tree.persons[childId]) return false;
   // A child that is already an ancestor of the parent would close a loop.
   if (isAncestorOrSelf(tree, childId, parentId)) return false;
-  const exists = tree.parentChild.some(
-    (l) => l.parentId === parentId && l.childId === childId
-  );
+  const exists = tree.parentChild.some((l) => l.parentId === parentId && l.childId === childId);
   if (exists) return false;
   tree.parentChild.push({
     id: createId('pc'),
@@ -144,7 +146,10 @@ export function removePartnershipOp(tree: TreeState, linkId: string): boolean {
 }
 
 export function personDisplayName(p: Person): string {
-  const t = [p.firstName, p.lastName, p.nameSuffix].filter((s) => s?.trim()).join(' ').trim();
+  const t = [p.firstName, p.lastName, p.nameSuffix]
+    .filter((s) => s?.trim())
+    .join(' ')
+    .trim();
   return t || 'Unnamed';
 }
 
@@ -196,22 +201,26 @@ export function filterTreeToIds(tree: TreeState, ids: Set<PersonId>): TreeState 
     const p = tree.persons[id];
     if (p) next.persons[id] = p;
   }
-  next.parentChild = tree.parentChild.filter(
-    (l) => ids.has(l.parentId) && ids.has(l.childId)
-  );
-  next.partnerships = tree.partnerships.filter(
-    (l) => ids.has(l.aId) && ids.has(l.bId)
-  );
-  next.events = (tree.events ?? []).filter((event) =>
-    event.personIds.every((pid) => ids.has(pid))
-  );
+  next.parentChild = tree.parentChild.filter((l) => ids.has(l.parentId) && ids.has(l.childId));
+  next.partnerships = tree.partnerships.filter((l) => ids.has(l.aId) && ids.has(l.bId));
+  next.events = (tree.events ?? []).filter((event) => event.personIds.every((pid) => ids.has(pid)));
   return next;
 }
 
 const ROMAN_TABLE: Array<[string, number]> = [
-  ['M', 1000], ['CM', 900], ['D', 500], ['CD', 400],
-  ['C', 100], ['XC', 90], ['L', 50], ['XL', 40],
-  ['X', 10], ['IX', 9], ['V', 5], ['IV', 4], ['I', 1],
+  ['M', 1000],
+  ['CM', 900],
+  ['D', 500],
+  ['CD', 400],
+  ['C', 100],
+  ['XC', 90],
+  ['L', 50],
+  ['XL', 40],
+  ['X', 10],
+  ['IX', 9],
+  ['V', 5],
+  ['IV', 4],
+  ['I', 1],
 ];
 
 export function toRoman(n: number): string {

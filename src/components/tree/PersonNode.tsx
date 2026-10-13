@@ -101,11 +101,7 @@ function PersonNodeInner(props: NodeProps<PersonFlowNode>) {
               ?
             </div>
           ) : (
-            <Silhouette
-              gender={person.gender}
-              color={accent}
-              className="h-full w-full"
-            />
+            <Silhouette gender={person.gender} color={accent} className="h-full w-full" />
           )}
         </div>
         {roman ? (

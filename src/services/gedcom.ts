@@ -57,7 +57,10 @@ function mergeLines<V>(
     const { tag } = item.token;
     const target = merged[merged.length - 1];
     if ((tag === 'CONC' || tag === 'CONT') && target && target.token.level < item.token.level) {
-      target.value = concat(tag === 'CONT' ? concat(target.value, newline) : target.value, item.value);
+      target.value = concat(
+        tag === 'CONT' ? concat(target.value, newline) : target.value,
+        item.value
+      );
       continue;
     }
     merged.push({ token: item.token, value: item.value });
@@ -76,7 +79,12 @@ function linesFromText(text: string): GedLine[] {
     const token = tokenize(raw);
     if (token) tokens.push({ token, value: raw.slice(token.valueStart) });
   }
-  return mergeLines(tokens, (a, b) => a + b, '\n', (v) => v);
+  return mergeLines(
+    tokens,
+    (a, b) => a + b,
+    '\n',
+    (v) => v
+  );
 }
 
 function concatBytes(a: Uint8Array, b: Uint8Array): Uint8Array {
@@ -97,7 +105,8 @@ function decoderFor(header: string, bytes: Uint8Array): (b: Uint8Array) => strin
   };
   if (charset === 'ANSEL') return decodeAnsel;
   if (charset === 'UNICODE') return text('utf-16le');
-  if (/1251/.test(charset) || (charset === 'ANSI' && /1251/.test(version))) return text('windows-1251');
+  if (/1251/.test(charset) || (charset === 'ANSI' && /1251/.test(version)))
+    return text('windows-1251');
   if (charset === 'ANSI' || /1252|LATIN/.test(charset)) return text('windows-1252');
   if (charset === 'UTF-8' || charset === 'UTF8' || charset === 'ASCII') return text('utf-8');
   if (charset) {
@@ -119,8 +128,10 @@ function linesFromBytes(bytes: Uint8Array): GedLine[] {
   if (bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) {
     return linesFromText(new TextDecoder('utf-8').decode(bytes.subarray(3)));
   }
-  if (bytes[0] === 0xff && bytes[1] === 0xfe) return linesFromText(new TextDecoder('utf-16le').decode(bytes));
-  if (bytes[0] === 0xfe && bytes[1] === 0xff) return linesFromText(new TextDecoder('utf-16be').decode(bytes));
+  if (bytes[0] === 0xff && bytes[1] === 0xfe)
+    return linesFromText(new TextDecoder('utf-16le').decode(bytes));
+  if (bytes[0] === 0xfe && bytes[1] === 0xff)
+    return linesFromText(new TextDecoder('utf-16be').decode(bytes));
 
   // latin1 maps every byte to one char, so string offsets are byte offsets.
   const latin = new TextDecoder('latin1').decode(bytes);
@@ -133,7 +144,11 @@ function linesFromBytes(bytes: Uint8Array): GedLine[] {
   for (const raw of latin.split(/(\r\n|\r|\n)/)) {
     if (!LINE_BREAK.test(raw)) {
       const token = tokenize(raw);
-      if (token) tokens.push({ token, value: bytes.subarray(offset + token.valueStart, offset + raw.length) });
+      if (token)
+        tokens.push({
+          token,
+          value: bytes.subarray(offset + token.valueStart, offset + raw.length),
+        });
     }
     offset += raw.length;
   }
@@ -218,8 +233,7 @@ function readBlocks(lines: GedLine[]): {
             const raw = ln.value?.trim();
             pending = {
               type: ln.tag,
-              description:
-                raw && raw !== 'Y' && raw !== 'N' ? raw : undefined,
+              description: raw && raw !== 'Y' && raw !== 'N' ? raw : undefined,
             };
             block.events.push(pending);
           }
@@ -249,8 +263,7 @@ function readBlocks(lines: GedLine[]): {
             const raw = ln.value?.trim();
             pending = {
               type: ln.tag,
-              description:
-                raw && raw !== 'Y' && raw !== 'N' ? raw : undefined,
+              description: raw && raw !== 'Y' && raw !== 'N' ? raw : undefined,
             };
             block.events.push(pending);
           } else {
@@ -288,10 +301,12 @@ export function parseGedcom(input: string | Uint8Array | ArrayBuffer): TreeState
     const k = xrefKey(ib.xref);
     const id = createId('p');
     xrefToId.set(k, id);
-    const { first, last, suffix } = ib.name ? parseName(ib.name) : { first: '', last: '', suffix: undefined };
+    const { first, last, suffix } = ib.name
+      ? parseName(ib.name)
+      : { first: '', last: '', suffix: undefined };
     const sex = ib.sex?.trim().toUpperCase();
     const noteText = ib.notes
-      .map((n) => (/^@[^@]+@$/.test(n) ? notes.get(n) ?? '' : n))
+      .map((n) => (/^@[^@]+@$/.test(n) ? (notes.get(n) ?? '') : n))
       .filter(Boolean)
       .join('\n\n');
     const person: Person = {
@@ -322,8 +337,7 @@ export function parseGedcom(input: string | Uint8Array | ArrayBuffer): TreeState
     const wid = wk ? xrefToId.get(wk) : undefined;
     if (hid && wid) {
       const exists = tree.partnerships.some(
-        (p) =>
-          (p.aId === hid && p.bId === wid) || (p.aId === wid && p.bId === hid)
+        (p) => (p.aId === hid && p.bId === wid) || (p.aId === wid && p.bId === hid)
       );
       if (!exists) {
         tree.partnerships.push({ id: createId('ps'), aId: hid, bId: wid });
@@ -448,7 +462,8 @@ function textLines(level: number, tag: string, text: string): string[] {
   const out: string[] = [];
   text.split(/\r\n|\r|\n/).forEach((line, i) => {
     splitLong(line).forEach((part, j) => {
-      const head = i === 0 && j === 0 ? `${level} ${tag}` : `${level + 1} ${j === 0 ? 'CONT' : 'CONC'}`;
+      const head =
+        i === 0 && j === 0 ? `${level} ${tag}` : `${level + 1} ${j === 0 ? 'CONT' : 'CONC'}`;
       out.push(part ? `${head} ${part}` : head);
     });
   });
@@ -483,9 +498,12 @@ export function exportGedcom(tree: TreeState): string {
     const lines: string[] = [];
     // HUSB/WIFE follow gender; a pair of the same or unknown gender keeps its order.
     const [a, b] = spouses;
-    const aWife = !!a && tree.persons[a]?.gender === 'female' && (!b || tree.persons[b]?.gender !== 'female');
+    const aWife =
+      !!a && tree.persons[a]?.gender === 'female' && (!b || tree.persons[b]?.gender !== 'female');
     const roles = b ? (aWife ? ['WIFE', 'HUSB'] : ['HUSB', 'WIFE']) : [aWife ? 'WIFE' : 'HUSB'];
-    const ordered = spouses.map((id, i) => ({ id, role: roles[i]! })).sort((x, y) => x.role.localeCompare(y.role));
+    const ordered = spouses
+      .map((id, i) => ({ id, role: roles[i]! }))
+      .sort((x, y) => x.role.localeCompare(y.role));
     for (const { id, role } of ordered) {
       lines.push(`1 ${role} ${idToXref.get(id)}`);
       addTo(famsOf, id, fx);

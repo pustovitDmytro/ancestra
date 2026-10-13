@@ -2,12 +2,7 @@ import { useRef, type ChangeEvent } from 'react';
 import { exportGedcom, parseGedcom } from '@/services/gedcom';
 import { exportTreeJson, parseTreeJson } from '@/services/jsonExport';
 import { useCanRedo, useCanUndo, useTreeStore } from '@/store/treeStore';
-import {
-  computeLineage,
-  filterTreeToIds,
-  isTreeEmpty,
-  personDisplayName,
-} from '@/lib/treeOps';
+import { computeLineage, filterTreeToIds, isTreeEmpty, personDisplayName } from '@/lib/treeOps';
 import { sampleTree } from '@/data/sampleTree';
 import { downloadFile } from '@/lib/download';
 import type { TreeState } from '@/types';
@@ -30,8 +25,7 @@ export function Toolbar() {
   const canUndo = useCanUndo();
   const canRedo = useCanRedo();
   const empty = isTreeEmpty(tree);
-  const focusedPerson =
-    focusedId && tree.persons[focusedId] ? tree.persons[focusedId] : null;
+  const focusedPerson = focusedId && tree.persons[focusedId] ? tree.persons[focusedId] : null;
 
   const slugify = (s: string) =>
     s
@@ -163,7 +157,13 @@ export function Toolbar() {
         >
           Import JSON
         </button>
-        <input ref={jsonRef} type="file" accept=".json,application/json" className="hidden" onChange={onJsonFile} />
+        <input
+          ref={jsonRef}
+          type="file"
+          accept=".json,application/json"
+          className="hidden"
+          onChange={onJsonFile}
+        />
 
         <button
           type="button"

@@ -19,7 +19,10 @@ function eventSignatures(tree: TreeState): string[] {
   return tree.events
     .filter((e) => e.personIds.length > 0)
     .map((e) => {
-      const people = e.personIds.map((id) => index.get(id)).sort().join('&');
+      const people = e.personIds
+        .map((id) => index.get(id))
+        .sort()
+        .join('&');
       return [e.type, e.date ?? '', e.place ?? '', e.description ?? '', people].join('|');
     })
     .sort();
@@ -58,7 +61,9 @@ describe.each(FIXTURES)('GEDCOM export round trip: %s', (file) => {
 describe('GEDCOM edge cases', () => {
   it('keeps the dated birth when a person has several BIRT records', () => {
     const tree = parseGedcom(
-      ['0 @I1@ INDI', '1 NAME Ann /Lee/', '1 BIRT', '2 DATE 1500', '1 BIRT', '2 PLAC London'].join('\n')
+      ['0 @I1@ INDI', '1 NAME Ann /Lee/', '1 BIRT', '2 DATE 1500', '1 BIRT', '2 PLAC London'].join(
+        '\n'
+      )
     );
     const [person] = Object.values(tree.persons);
     expect(person!.birthDate).toBe('1500');

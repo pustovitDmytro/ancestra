@@ -29,33 +29,33 @@ export default function App() {
       <Header />
       <PersistenceBanner />
       <ErrorBoundary>
-      <Toolbar />
-      {!hydrated ? (
-        <div className="flex flex-1 items-center justify-center p-8 text-sm text-ink-muted">
-          Loading your tree…
-        </div>
-      ) : empty ? (
-        <EmptyState />
-      ) : view === 'people' ? (
-        <PeopleCatalog />
-      ) : view === 'events' ? (
-        <FamilyEventsTimeline />
-      ) : (
-        <div className="flex flex-1 flex-col lg:flex-row min-h-0">
-          <main className="flex flex-1 flex-col min-h-0 p-4 md:p-6 min-w-0">
-            <div className="mb-3 lg:hidden">
-              <TreeStats compact />
-            </div>
-            <div className="flex-1 min-h-[min(70vh,720px)] min-w-0">
-              <FamilyTreeCanvas />
-            </div>
-            <p className="mt-3 text-xs text-ink-muted text-center lg:text-left">
-              Gold arrows: parent → child · Dashed: partners · Scroll to zoom · Drag to pan
-            </p>
-          </main>
-          <PersonPanel personId={selectedId} onClose={() => selectPerson(null)} />
-        </div>
-      )}
+        <Toolbar />
+        {!hydrated ? (
+          <div className="flex flex-1 items-center justify-center p-8 text-sm text-ink-muted">
+            Loading your tree…
+          </div>
+        ) : empty ? (
+          <EmptyState />
+        ) : view === 'people' ? (
+          <PeopleCatalog />
+        ) : view === 'events' ? (
+          <FamilyEventsTimeline />
+        ) : (
+          <div className="flex flex-1 flex-col lg:flex-row min-h-0">
+            <main className="flex flex-1 flex-col min-h-0 p-4 md:p-6 min-w-0">
+              <div className="mb-3 lg:hidden">
+                <TreeStats compact />
+              </div>
+              <div className="flex-1 min-h-[min(70vh,720px)] min-w-0">
+                <FamilyTreeCanvas />
+              </div>
+              <p className="mt-3 text-xs text-ink-muted text-center lg:text-left">
+                Gold arrows: parent → child · Dashed: partners · Scroll to zoom · Drag to pan
+              </p>
+            </main>
+            <PersonPanel personId={selectedId} onClose={() => selectPerson(null)} />
+          </div>
+        )}
       </ErrorBoundary>
     </AppShell>
   );

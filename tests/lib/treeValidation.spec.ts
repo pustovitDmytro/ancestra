@@ -71,7 +71,13 @@ describe('normalizeTree', () => {
 describe('computeLineage', () => {
   it('collects ancestors and descendants but not siblings', () => {
     const { tree } = normalizeTree({
-      persons: { gp: person('gp'), p: person('p'), sib: person('sib'), me: person('me'), kid: person('kid') },
+      persons: {
+        gp: person('gp'),
+        p: person('p'),
+        sib: person('sib'),
+        me: person('me'),
+        kid: person('kid'),
+      },
       parentChild: [
         { id: '1', parentId: 'gp', childId: 'p' },
         { id: '2', parentId: 'p', childId: 'me' },

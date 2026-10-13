@@ -21,8 +21,7 @@ export function listGedFixtures(): string[] {
 function listLocalGed(): string[] {
   if (existsSync(MANIFEST)) {
     const parsed = JSON.parse(readFileSync(MANIFEST, 'utf-8')) as
-      | string[]
-      | { fixtures?: string[] };
+      string[] | { fixtures?: string[] };
     const files = Array.isArray(parsed) ? parsed : parsed.fixtures;
     if (Array.isArray(files) && files.length > 0) {
       return files.filter((f) => f.endsWith('.ged')).sort();

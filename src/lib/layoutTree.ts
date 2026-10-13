@@ -100,7 +100,10 @@ function indexOf(tree: TreeState): TreeIndex {
   for (const [child, ps] of parents) {
     const out = new Set<PersonId>();
     for (const p of ps) for (const c of children.get(p) ?? []) if (c !== child) out.add(c);
-    siblings.set(child, [...out].sort((a, b) => siblingOrder(tree, a, b)));
+    siblings.set(
+      child,
+      [...out].sort((a, b) => siblingOrder(tree, a, b))
+    );
   }
   index = { parents, children, partners, siblings };
   treeIndexes.set(tree, index);
@@ -364,7 +367,8 @@ function findProband(tree: TreeState, generations: Map<PersonId, number>): Perso
 
   const ranked = [...pool].sort(
     (a, b) =>
-      scores.get(b)! - scores.get(a)! || nameKey(tree.persons[a]).localeCompare(nameKey(tree.persons[b]))
+      scores.get(b)! - scores.get(a)! ||
+      nameKey(tree.persons[a]).localeCompare(nameKey(tree.persons[b]))
   );
   return ranked[0] ?? ids[0]!;
 }
@@ -498,7 +502,11 @@ export function computeFamilyLayout(
       spine: new Set(),
       proband: '',
       branchSide: new Map(),
-      diagnostics: { sharedAncestry: new Set(), crossGenerationMarriages: [], intermarriedSiblings: [] },
+      diagnostics: {
+        sharedAncestry: new Set(),
+        crossGenerationMarriages: [],
+        intermarriedSiblings: [],
+      },
     };
   }
 
@@ -513,7 +521,9 @@ export function computeFamilyLayout(
   const proband = options?.anchorId ?? findProband(tree, generations);
   const spine = computeAncestralSpine(tree, proband);
   const branchSide = assignBranchSides(tree, proband);
-  const sharedAncestry = new Set([...branchSide].filter(([, s]) => s === 'shared').map(([id]) => id));
+  const sharedAncestry = new Set(
+    [...branchSide].filter(([, s]) => s === 'shared').map(([id]) => id)
+  );
 
   function onSpine(personId: PersonId): boolean {
     return spine.has(personId);
@@ -693,8 +703,7 @@ export function computeFamilyLayout(
     if (unplaced.length > 1) kidsW += (unplaced.length - 1) * COLLATERAL_SIB_GAP;
 
     const side = sideOf(personId);
-    const ordered =
-      side === 'left' ? [...unplaced].reverse() : unplaced;
+    const ordered = side === 'left' ? [...unplaced].reverse() : unplaced;
     let cursor =
       side === 'left'
         ? parentCx - coupleWidth(personId) / 2 - COLLATERAL_GAP
@@ -738,7 +747,11 @@ export function computeFamilyLayout(
     spineMax: number;
   }
 
-  const emptyContour = (): Contour => ({ rows: new Map(), spineMin: Infinity, spineMax: -Infinity });
+  const emptyContour = (): Contour => ({
+    rows: new Map(),
+    spineMin: Infinity,
+    spineMax: -Infinity,
+  });
 
   function addSpan(c: Contour, y: number, l: number, r: number): void {
     const cur = c.rows.get(y);
@@ -827,10 +840,15 @@ export function computeFamilyLayout(
       s = Math.max(s, 2 * rowClearance(ancF, rowM));
       s = Math.max(s, 2 * rowClearance(rowF, ancM));
       // Each partner's spine ancestors keep a strip of their own.
-      if (af.rows.size > 0 && am.rows.size > 0) s = Math.max(s, ancF.spineMax - ancM.spineMin + NODE_W);
+      if (af.rows.size > 0 && am.rows.size > 0)
+        s = Math.max(s, ancF.spineMax - ancM.spineMin + NODE_W);
       if (dir === 'center') {
         // Proband's parents split the plane: each family stays on its own side of the hub.
-        s = Math.max(s, 2 * (maxRight(ancF) + ROW_MIN_GAP / 2), 2 * (ROW_MIN_GAP / 2 - minLeft(ancM)));
+        s = Math.max(
+          s,
+          2 * (maxRight(ancF) + ROW_MIN_GAP / 2),
+          2 * (ROW_MIN_GAP / 2 - minLeft(ancM))
+        );
         s = Math.max(s, 2 * (ancF.spineMax + half), 2 * (half - ancM.spineMin));
       }
       if (af.rows.size > 0) hubOffset.set(f, hubOffset.get(f)! - s / 2);
@@ -935,12 +953,7 @@ export function computeFamilyLayout(
     return orderedParents(tree, personId).filter((p) => onSpine(p) && positions.has(p)).length;
   }
 
-  function placeSpineCoupleAt(
-    leftP: PersonId,
-    rightP: PersonId,
-    cx: number,
-    y: number
-  ): void {
+  function placeSpineCoupleAt(leftP: PersonId, rightP: PersonId, cx: number, y: number): void {
     const leftX = cx - NODE_W - PARTNER_GAP / 2;
     const rightX = cx + PARTNER_GAP / 2;
     positions.set(leftP, { x: leftX, y });
@@ -970,7 +983,9 @@ export function computeFamilyLayout(
       if (sibs.length === 0) continue;
       const out: 'left' | 'right' = stripDir.get(anchorId) === 'left' ? 'left' : 'right';
       const y = rowOf(anchorId);
-      const block = [anchorId, ...extraSpouses(anchorId)].filter((id) => positions.get(id)?.y === y);
+      const block = [anchorId, ...extraSpouses(anchorId)].filter(
+        (id) => positions.get(id)?.y === y
+      );
       let cursor =
         out === 'left'
           ? Math.min(...block.map((id) => positions.get(id)!.x)) - COLLATERAL_GAP
@@ -981,17 +996,13 @@ export function computeFamilyLayout(
         // The strip reserved this slot, so take it as is; the overlap pass settles rare clashes.
         placeCouple(s, cx, rowOf(s), rowOf(s) === y, out);
         placeCollateralDescendants(s, nodeCenterX(s));
-        cursor = out === 'left' ? cursor - cw - COLLATERAL_SIB_GAP : cursor + cw + COLLATERAL_SIB_GAP;
+        cursor =
+          out === 'left' ? cursor - cw - COLLATERAL_SIB_GAP : cursor + cw + COLLATERAL_SIB_GAP;
       }
     }
   }
 
-  function placeMarriedCoupleAt(
-    leftP: PersonId,
-    rightP: PersonId,
-    cx: number,
-    y: number
-  ): void {
+  function placeMarriedCoupleAt(leftP: PersonId, rightP: PersonId, cx: number, y: number): void {
     if (onSpine(leftP) && onSpine(rightP)) {
       placeSpineCoupleAt(leftP, rightP, cx, y);
       return;
@@ -1031,13 +1042,19 @@ export function computeFamilyLayout(
         const step = stripDir.get(anchor) === 'left' ? -PARTNER_PITCH : PARTNER_PITCH;
         // The first free partner slot on the outward side; earlier spouses keep theirs.
         const taken = (x: number) =>
-          ids.some((id) => id !== other && positions.get(id)?.y === anchorPos.y && Math.abs(positions.get(id)!.x - x) < NODE_W);
+          ids.some(
+            (id) =>
+              id !== other &&
+              positions.get(id)?.y === anchorPos.y &&
+              Math.abs(positions.get(id)!.x - x) < NODE_W
+          );
         let x = anchorPos.x + step;
         while (taken(x) && x !== otherPos.x) x += step;
         otherPos.x = x;
         continue;
       }
-      if (onSpine(a) && onSpine(b) && !frozenCoupleSlots.has(a < b ? `${a}|${b}` : `${b}|${a}`)) continue;
+      if (onSpine(a) && onSpine(b) && !frozenCoupleSlots.has(a < b ? `${a}|${b}` : `${b}|${a}`))
+        continue;
 
       const { left, right } = coupleSlots(a, b);
       const leftPos = positions.get(left)!;
@@ -1131,8 +1148,7 @@ export function computeFamilyLayout(
       blocks.sort(
         (a, b) =>
           Number(isSpine(b)) - Number(isSpine(a)) ||
-          Math.abs((a.left + a.right) / 2 - midline) -
-            Math.abs((b.left + b.right) / 2 - midline)
+          Math.abs((a.left + a.right) / 2 - midline) - Math.abs((b.left + b.right) / 2 - midline)
       );
 
       const fixed: Array<{ left: number; right: number }> = [];
@@ -1153,8 +1169,7 @@ export function computeFamilyLayout(
         let guard = 0;
         let hit = isSpine(block) ? undefined : collidesWith(left, right);
         while (hit && guard++ < 128) {
-          const dx =
-            dir < 0 ? hit.left - ROW_MIN_GAP - right : hit.right + ROW_MIN_GAP - left;
+          const dx = dir < 0 ? hit.left - ROW_MIN_GAP - right : hit.right + ROW_MIN_GAP - left;
           left += dx;
           right += dx;
           hit = collidesWith(left, right);
@@ -1214,8 +1229,7 @@ export function computeFamilyLayout(
     if (ps.length === 0) continue;
 
     const spineChild = u.children.find((c) => onSpine(c));
-    const onSpineFam =
-      u.children.some((c) => onSpine(c)) && u.parents.some((p) => onSpine(p));
+    const onSpineFam = u.children.some((c) => onSpine(c)) && u.parents.some((p) => onSpine(p));
 
     const minPy = Math.min(...ps.map((p) => p.y));
 
@@ -1278,6 +1292,10 @@ export function computeFamilyLayout(
     spine,
     proband,
     branchSide,
-    diagnostics: { sharedAncestry, crossGenerationMarriages, intermarriedSiblings: intermarriedSiblings() },
+    diagnostics: {
+      sharedAncestry,
+      crossGenerationMarriages,
+      intermarriedSiblings: intermarriedSiblings(),
+    },
   };
 }

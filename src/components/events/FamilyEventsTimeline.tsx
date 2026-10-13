@@ -36,7 +36,8 @@ export function FamilyEventsTimeline() {
   }, [allEvents]);
 
   // A filter for a type that no longer exists shows everything instead of nothing.
-  const activeFilter = typeFilter !== 'all' && !availableTypes.includes(typeFilter) ? 'all' : typeFilter;
+  const activeFilter =
+    typeFilter !== 'all' && !availableTypes.includes(typeFilter) ? 'all' : typeFilter;
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -90,8 +91,8 @@ export function FamilyEventsTimeline() {
 
           {needsReimport && (
             <p className="rounded-xl border border-accent/30 bg-accent/5 px-3 py-2 text-sm text-ink-muted">
-              Marriage, burial, and other GEDCOM events are missing from this tree.
-              Use <strong className="font-medium text-ink">Import GEDCOM</strong> in the toolbar to
+              Marriage, burial, and other GEDCOM events are missing from this tree. Use{' '}
+              <strong className="font-medium text-ink">Import GEDCOM</strong> in the toolbar to
               reload the full event history.
             </p>
           )}
@@ -238,9 +239,7 @@ function EventRow({
           )}
         </p>
 
-        {event.place && (
-          <p className="mt-1 text-xs text-ink-muted">{event.place}</p>
-        )}
+        {event.place && <p className="mt-1 text-xs text-ink-muted">{event.place}</p>}
         {event.description && event.type !== 'EVEN' && event.type !== 'OCCU' && (
           <p className="mt-1 text-xs text-ink-muted">{event.description}</p>
         )}
@@ -262,7 +261,9 @@ function PersonLinks({
     <span className="inline-flex flex-wrap items-center gap-1">
       {event.personIds.map((id, index) => {
         const person = persons[id];
-        const name = person ? `${person.firstName} ${person.lastName}`.trim() || 'Unnamed' : 'Unknown';
+        const name = person
+          ? `${person.firstName} ${person.lastName}`.trim() || 'Unnamed'
+          : 'Unknown';
         return (
           <span key={id}>
             {index > 0 && <span className="text-ink-muted"> · </span>}
