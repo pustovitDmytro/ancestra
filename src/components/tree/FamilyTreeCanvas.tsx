@@ -12,6 +12,7 @@ import {
   useReactFlow,
   type Edge,
   type Node,
+  type OnNodeDrag,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import { computeFamilyLayout } from '@/lib/layoutTree';
@@ -351,15 +352,15 @@ export function FamilyTreeCanvas({
     [setNodes, setEdges]
   );
 
-  const onNodeDrag = useCallback(
-    (_: MouseEvent, _node: Node, liveNodes: Node[]) => {
+  const onNodeDrag = useCallback<OnNodeDrag>(
+    (_, _node, liveNodes) => {
       syncGeometryFromNodes(liveNodes);
     },
     [syncGeometryFromNodes]
   );
 
-  const onNodeDragStop = useCallback(
-    (_: MouseEvent, _node: Node, liveNodes: Node[]) => {
+  const onNodeDragStop = useCallback<OnNodeDrag>(
+    (_, _node, liveNodes) => {
       syncGeometryFromNodes(liveNodes, true);
     },
     [syncGeometryFromNodes]

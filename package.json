@@ -14,23 +14,25 @@
     "layout:report": "vite-node scripts/layout-report.ts"
   },
   "dependencies": {
-    "@xyflow/react": "^12.3.6",
-    "dexie": "^4.0.10",
+    "@fontsource/montserrat": "^5.3.0",
+    "@xyflow/react": "^12.12.0",
+    "dexie": "^4.4.6",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
-    "zustand": "^5.0.2"
+    "zustand": "^5.0.15"
   },
   "devDependencies": {
-    "@playwright/test": "^1.51.1",
-    "@types/node": "^25.6.0",
-    "@types/react": "^18.3.12",
+    "@playwright/test": "~1.63.0",
+    "@types/node": "~25.9.8",
+    "@types/react": "^18.3.31",
     "@types/react-dom": "^18.3.1",
-    "@vitejs/plugin-react": "^4.3.4",
-    "autoprefixer": "^10.4.20",
-    "postcss": "^8.4.49",
+    "@vitejs/plugin-react": "~6.1.1",
+    "autoprefixer": "~10.6.1",
+    "postcss": "~8.5.28",
     "tailwindcss": "^3.4.17",
     "typescript": "~5.6.3",
-    "vite": "^5.4.11",
-    "vitest": "^3.2.4"
+    "vite": "~8.3.1",
+    "vite-node": "^6.0.0",
+    "vitest": "~5.0.2"
   }
 }

@@ -21,7 +21,7 @@ export function Header() {
           </div>
           <div className="min-w-0">
             <h1 className="text-base font-semibold tracking-tight text-ink truncate">Ancestra</h1>
-            <p className="text-xs text-ink-muted hidden sm:block">Private family trees — offline first</p>
+            <p className="text-xs text-ink-muted hidden sm:block">Private family trees, stored in your browser</p>
           </div>
         </div>
 
