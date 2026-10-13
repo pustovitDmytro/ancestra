@@ -242,3 +242,21 @@ describe('family tree layout invariants', () => {
   }
 });
 
+
+describe('layout robustness', () => {
+  it('finishes on a parent-child loop instead of recursing forever', () => {
+    const person = (id: string) => ({ id, firstName: id, lastName: 'Loop' });
+    const tree: TreeState = {
+      persons: { a: person('a'), b: person('b'), c: person('c') },
+      parentChild: [
+        { id: '1', parentId: 'a', childId: 'b' },
+        { id: '2', parentId: 'b', childId: 'c' },
+        { id: '3', parentId: 'c', childId: 'a' },
+      ],
+      partnerships: [],
+      events: [],
+    };
+    const { positions } = computeFamilyLayout(tree);
+    expect(positions.size).toBe(3);
+  });
+});

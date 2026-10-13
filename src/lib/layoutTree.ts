@@ -64,21 +64,55 @@ function unitKey(parents: PersonId[]): string {
   return `f:${[...parents].sort().join('|')}`;
 }
 
+interface TreeIndex {
+  parents: Map<PersonId, PersonId[]>;
+  children: Map<PersonId, PersonId[]>;
+  partners: Map<PersonId, PersonId[]>;
+  siblings: Map<PersonId, PersonId[]>;
+}
+
+/** Relationship lookups built once per tree; trees are never mutated in place */
+const treeIndexes = new WeakMap<TreeState, TreeIndex>();
+
+function indexOf(tree: TreeState): TreeIndex {
+  let index = treeIndexes.get(tree);
+  if (index) return index;
+  const push = (map: Map<PersonId, PersonId[]>, key: PersonId, value: PersonId) => {
+    const list = map.get(key);
+    if (!list) map.set(key, [value]);
+    else if (!list.includes(value)) list.push(value);
+  };
+  const parents = new Map<PersonId, PersonId[]>();
+  const children = new Map<PersonId, PersonId[]>();
+  for (const pc of tree.parentChild) {
+    if (!tree.persons[pc.parentId] || !tree.persons[pc.childId]) continue;
+    push(parents, pc.childId, pc.parentId);
+    push(children, pc.parentId, pc.childId);
+  }
+  const partners = new Map<PersonId, PersonId[]>();
+  for (const ps of tree.partnerships) {
+    if (!tree.persons[ps.aId] || !tree.persons[ps.bId]) continue;
+    partners.set(ps.aId, [...(partners.get(ps.aId) ?? []), ps.bId]);
+    partners.set(ps.bId, [...(partners.get(ps.bId) ?? []), ps.aId]);
+  }
+  for (const list of children.values()) list.sort((a, b) => siblingOrder(tree, a, b));
+  const siblings = new Map<PersonId, PersonId[]>();
+  for (const [child, ps] of parents) {
+    const out = new Set<PersonId>();
+    for (const p of ps) for (const c of children.get(p) ?? []) if (c !== child) out.add(c);
+    siblings.set(child, [...out].sort((a, b) => siblingOrder(tree, a, b)));
+  }
+  index = { parents, children, partners, siblings };
+  treeIndexes.set(tree, index);
+  return index;
+}
+
 function parentsOf(tree: TreeState, id: PersonId): PersonId[] {
-  return tree.parentChild
-    .filter((pc) => pc.childId === id)
-    .map((pc) => pc.parentId)
-    .filter((p) => tree.persons[p]);
+  return indexOf(tree).parents.get(id) ?? [];
 }
 
 function partnersOf(tree: TreeState, id: PersonId): PersonId[] {
-  const out: PersonId[] = [];
-  for (const ps of tree.partnerships) {
-    if (!tree.persons[ps.aId] || !tree.persons[ps.bId]) continue;
-    if (ps.aId === id) out.push(ps.bId);
-    else if (ps.bId === id) out.push(ps.aId);
-  }
-  return out;
+  return indexOf(tree).partners.get(id) ?? [];
 }
 
 function birthYear(p: Person | undefined): number {
@@ -318,24 +352,23 @@ function findProband(tree: TreeState, generations: Map<PersonId, number>): Perso
   const withTwoParents = ids.filter((id) => parentsOf(tree, id).length >= 2);
   const pool = withTwoParents.length > 0 ? withTwoParents : ids;
 
-  function score(id: PersonId): number {
+  const scores = new Map<PersonId, number>();
+  for (const id of pool) {
     let s = ancestorCount(tree, id) * 100;
     s += (generations.get(id) ?? 0) * 10;
-    if (
-      tree.parentChild.filter((pc) => pc.parentId === id && tree.persons[pc.childId]).length === 0
-    ) {
-      s += 5;
-    }
+    if (childrenOfPerson(tree, id).length === 0) s += 5;
     const by = birthYear(tree.persons[id]);
     if (Number.isFinite(by)) s += by / 100_000;
-    return s;
+    scores.set(id, s);
   }
 
-  pool.sort((a, b) => score(b) - score(a) || nameKey(tree.persons[a]).localeCompare(nameKey(tree.persons[b])));
-  return pool[0] ?? ids[0]!;
+  const ranked = [...pool].sort(
+    (a, b) =>
+      scores.get(b)! - scores.get(a)! || nameKey(tree.persons[a]).localeCompare(nameKey(tree.persons[b]))
+  );
+  return ranked[0] ?? ids[0]!;
 }
 
-/** `shared`: kin of both proband parents (pedigree collapse) — no side can hold them */
 type BranchSide = 'left' | 'center' | 'right' | 'shared';
 
 export type { BranchSide };
@@ -403,19 +436,11 @@ function assignBranchSides(tree: TreeState, proband: PersonId): Map<PersonId, Br
 }
 
 function siblingsOf(tree: TreeState, personId: PersonId): PersonId[] {
-  const parIds = new Set(parentsOf(tree, personId));
-  if (parIds.size === 0) return [];
-  const out: PersonId[] = [];
-  for (const pc of tree.parentChild) {
-    if (!parIds.has(pc.parentId) || pc.childId === personId || !tree.persons[pc.childId]) continue;
-    if (!out.includes(pc.childId)) out.push(pc.childId);
-  }
-  return out.sort((a, b) => siblingOrder(tree, a, b));
+  return indexOf(tree).siblings.get(personId) ?? [];
 }
 
 function orderedParents(tree: TreeState, personId: PersonId): PersonId[] {
-  const ps = parentsOf(tree, personId);
-  return ps.sort((a, b) => {
+  return [...parentsOf(tree, personId)].sort((a, b) => {
     const ga = tree.persons[a]?.gender;
     const gb = tree.persons[b]?.gender;
     if (ga === 'male' && gb !== 'male') return -1;
@@ -425,15 +450,7 @@ function orderedParents(tree: TreeState, personId: PersonId): PersonId[] {
 }
 
 function childrenOfPerson(tree: TreeState, personId: PersonId): PersonId[] {
-  const out: PersonId[] = [];
-  const seen = new Set<PersonId>();
-  for (const pc of tree.parentChild) {
-    if (pc.parentId !== personId || !tree.persons[pc.childId]) continue;
-    if (seen.has(pc.childId)) continue;
-    seen.add(pc.childId);
-    out.push(pc.childId);
-  }
-  return out.sort((a, b) => siblingOrder(tree, a, b));
+  return indexOf(tree).children.get(personId) ?? [];
 }
 
 /** Direct ancestors of proband (proband → parents → grandparents → …). */

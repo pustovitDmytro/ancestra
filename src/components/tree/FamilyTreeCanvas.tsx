@@ -25,7 +25,7 @@ import {
 } from '@/lib/pedigreePaths';
 import { computeLineage, filterTreeToIds, personDisplayName } from '@/lib/treeOps';
 import { useTreeStore } from '@/store/treeStore';
-import { PersonNode, type PersonFlowNode } from './PersonNode';
+import { PersonNode, type PersonFlowNode, type PersonNodeData } from './PersonNode';
 import { PedigreeEdge } from './PedigreeEdge';
 
 const nodeTypes = { person: PersonNode };
@@ -75,15 +75,35 @@ function FitPanel() {
 const TREE_GOLD = '#C5A059';
 const SPINE_GOLD = '#E8C878';
 
+type TreeLayout = ReturnType<typeof computeFamilyLayout>;
+type NodeDataCache = Map<string, PersonNodeData>;
+
+/** Reuse the previous data object when nothing changed, so memoized nodes skip rendering */
+function stableNodeData(cache: NodeDataCache, id: string, next: PersonNodeData): PersonNodeData {
+  const prev = cache.get(id);
+  if (
+    prev &&
+    prev.person === next.person &&
+    prev.selected === next.selected &&
+    prev.dimmed === next.dimmed &&
+    prev.generation === next.generation &&
+    prev.onSpine === next.onSpine
+  ) {
+    return prev;
+  }
+  cache.set(id, next);
+  return next;
+}
+
+/** Highlighting on top of a computed layout: cheap, runs on every click and keystroke */
 function buildGraph(
   tree: ReturnType<typeof useTreeStore.getState>['tree'],
+  layout: TreeLayout,
   selectedId: string | null,
   search: string,
-  anchorId?: string | null
+  dataCache: NodeDataCache
 ): { nodes: Node[]; edges: Edge[] } {
-  const { positions, families, generations: genMap, spine } = computeFamilyLayout(tree, {
-    anchorId: anchorId ?? undefined,
-  });
+  const { positions, families, generations: genMap, spine } = layout;
   const genVals = [...genMap.values()];
   const minGen = genVals.length ? Math.min(...genVals) : 0;
   const q = search.trim().toLowerCase();
@@ -103,13 +123,13 @@ function buildGraph(
       id: p.id,
       type: 'person',
       position: { x: pos.x, y: pos.y },
-      data: {
+      data: stableNodeData(dataCache, p.id, {
         person: p,
         selected: selectedId === p.id,
         dimmed,
         generation,
         onSpine,
-      },
+      }),
       selectable: true,
       zIndex: onSpine ? 2 : 0,
     };
@@ -304,13 +324,19 @@ export function FamilyTreeCanvas({
 
   const focusedPerson = focusedId ? tree.persons[focusedId] ?? null : null;
 
-  const { nodes: initialNodes, edges: initialEdges } = useMemo(
-    () => buildGraph(visibleTree, selectedId, search, focusedId),
-    [visibleTree, selectedId, search, focusedId]
+  const layout = useMemo(
+    () => computeFamilyLayout(visibleTree, { anchorId: focusedId ?? undefined }),
+    [visibleTree, focusedId]
+  );
+  const dataCache = useRef<NodeDataCache>(new Map());
+  const graph = useMemo(
+    () => buildGraph(visibleTree, layout, selectedId, search, dataCache.current),
+    [visibleTree, layout, selectedId, search]
   );
 
-  const [nodes, setNodes, onNodesChange] = useNodesState(initialNodes);
-  const [edges, setEdges, onEdgesChange] = useEdgesState(initialEdges);
+  const [nodes, setNodes, onNodesChange] = useNodesState(graph.nodes);
+  const [edges, setEdges, onEdgesChange] = useEdgesState(graph.edges);
+
   const edgesRef = useRef(edges);
   edgesRef.current = edges;
 
@@ -340,10 +366,9 @@ export function FamilyTreeCanvas({
   );
 
   useEffect(() => {
-    const g = buildGraph(visibleTree, selectedId, search, focusedId);
-    setNodes(g.nodes);
-    setEdges(g.edges);
-  }, [visibleTree, selectedId, search, focusedId, setNodes, setEdges]);
+    setNodes(graph.nodes);
+    setEdges(graph.edges);
+  }, [graph, setNodes, setEdges]);
 
   const onNodeClick = useCallback(
     (_: MouseEvent, n: Node) => {
