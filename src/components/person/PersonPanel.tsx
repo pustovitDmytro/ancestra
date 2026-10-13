@@ -1,9 +1,35 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { Silhouette } from '@/components/avatar/Silhouette';
 import { TreeStats } from '@/components/stats/TreeStats';
-import { personDisplayName } from '@/lib/treeOps';
+import { compressImage } from '@/lib/image';
+import { isAncestorOrSelf, personDisplayName } from '@/lib/treeOps';
 import { useTreeStore } from '@/store/treeStore';
-import type { Gender, PersonId } from '@/types';
+import type { Gender, Person, PersonId } from '@/types';
+
+const SAVE_DELAY_MS = 400;
+
+type TextField = 'firstName' | 'lastName' | 'nameSuffix' | 'birthDate' | 'deathDate' | 'notes';
+type Draft = Record<TextField, string>;
+
+const TEXT_FIELDS: TextField[] = ['firstName', 'lastName', 'nameSuffix', 'birthDate', 'deathDate', 'notes'];
+
+function draftOf(p: Person): Draft {
+  return {
+    firstName: p.firstName,
+    lastName: p.lastName,
+    nameSuffix: p.nameSuffix ?? '',
+    birthDate: p.birthDate ?? '',
+    deathDate: p.deathDate ?? '',
+    notes: p.notes ?? '',
+  };
+}
+
+/** Store value for a field; `final` trims, live saves keep the space being typed */
+function fieldValue(field: TextField, raw: string, final: boolean): string | undefined {
+  const v = final ? raw.trim() : raw;
+  if (field === 'firstName' || field === 'lastName') return v;
+  return v.trim() ? v : undefined;
+}
 
 type Props = {
   personId: PersonId | null;
@@ -24,22 +50,48 @@ export function PersonPanel({ personId, onClose }: Props) {
 
   const person = personId ? tree.persons[personId] : null;
 
-  const [firstName, setFirst] = useState('');
-  const [lastName, setLast] = useState('');
-  const [birthDate, setBirth] = useState('');
-  const [deathDate, setDeath] = useState('');
-  const [notes, setNotes] = useState('');
+  const [draft, setDraft] = useState<Draft | null>(null);
   const [gender, setGender] = useState<Gender | ''>('');
   const fileRef = useRef<HTMLInputElement>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const dirty = useRef<{ id: PersonId; draft: Draft } | null>(null);
+  /** What this panel last wrote, to tell our own saves from undo or other edits */
+  const written = useRef<Draft | null>(null);
+
+  const flush = (final: boolean) => {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = null;
+    const pending = dirty.current;
+    if (!pending) return;
+    if (final) dirty.current = null;
+    const patch: Partial<Person> = {};
+    for (const f of TEXT_FIELDS) {
+      (patch as Record<TextField, string | undefined>)[f] = fieldValue(f, pending.draft[f], final);
+    }
+    written.current = { ...pending.draft };
+    updatePerson(pending.id, patch, { coalesce: `edit:${pending.id}` });
+  };
+  const flushRef = useRef(flush);
+  flushRef.current = flush;
+
+  // Save what was typed when switching people or closing the panel.
+  useEffect(() => () => flushRef.current(true), [personId]);
 
   useEffect(() => {
     if (!person) return;
-    setFirst(person.firstName);
-    setLast(person.lastName);
-    setBirth(person.birthDate ?? '');
-    setDeath(person.deathDate ?? '');
-    setNotes(person.notes ?? '');
     setGender(person.gender ?? '');
+    const stored = draftOf(person);
+    const ours = written.current;
+    // Our own live save echoing back: keep the local text exactly as typed.
+    const echo =
+      dirty.current?.id === person.id &&
+      ours !== null &&
+      TEXT_FIELDS.every((f) => (fieldValue(f, ours[f], false) ?? '') === stored[f]);
+    if (echo) {
+      return;
+    }
+    written.current = null;
+    setDraft(stored);
   }, [person]);
 
   const others = useMemo(
@@ -72,16 +124,21 @@ export function PersonPanel({ personId, onClose }: Props) {
     );
   }
 
-  const saveFields = () => {
-    updatePerson(personId, {
-      firstName: firstName.trim(),
-      lastName: lastName.trim(),
-      birthDate: birthDate.trim() || undefined,
-      deathDate: deathDate.trim() || undefined,
-      notes: notes.trim() || undefined,
-      gender: gender || undefined,
-    });
+  const current = draft ?? draftOf(person);
+
+  const onField = (field: TextField, value: string) => {
+    const next = { ...current, [field]: value };
+    setDraft(next);
+    dirty.current = { id: personId, draft: next };
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => flushRef.current(false), SAVE_DELAY_MS);
   };
+
+  const field = (name: TextField) => ({
+    value: current[name],
+    onChange: (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => onField(name, e.target.value),
+    onBlur: () => flush(true),
+  });
 
   const onGenderChange = (next: Gender | '') => {
     setGender(next);
@@ -90,14 +147,14 @@ export function PersonPanel({ personId, onClose }: Props) {
 
   const onPhoto = (e: ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0];
-    if (!f || !personId) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      const url = typeof reader.result === 'string' ? reader.result : undefined;
-      if (url) updatePerson(personId, { photoDataUrl: url });
-    };
-    reader.readAsDataURL(f);
     e.target.value = '';
+    if (!f || !personId) return;
+    compressImage(f)
+      .then((url) => updatePerson(personId, { photoDataUrl: url }))
+      .catch((err) => {
+        console.error(err);
+        alert('Could not use this image. Pick a JPEG, PNG, WebP or GIF under 20 MB.');
+      });
   };
 
   return (
@@ -151,27 +208,30 @@ export function PersonPanel({ personId, onClose }: Props) {
           <label className="block col-span-2 sm:col-span-1">
             <span className="text-xs font-medium text-ink-muted">First name</span>
             <input
-              value={firstName}
-              onChange={(e) => setFirst(e.target.value)}
-              onBlur={saveFields}
+              {...field('firstName')}
               className="mt-1 w-full rounded-xl border border-border bg-surface-muted px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent/30"
             />
           </label>
           <label className="block col-span-2 sm:col-span-1">
             <span className="text-xs font-medium text-ink-muted">Last name</span>
             <input
-              value={lastName}
-              onChange={(e) => setLast(e.target.value)}
-              onBlur={saveFields}
+              {...field('lastName')}
               className="mt-1 w-full rounded-xl border border-border bg-surface-muted px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent/30"
             />
           </label>
+          <label className="block col-span-2 sm:col-span-1">
+            <span className="text-xs font-medium text-ink-muted">Suffix</span>
+            <input
+              {...field('nameSuffix')}
+              placeholder="e.g. Jr"
+              className="mt-1 w-full rounded-xl border border-border bg-surface-muted px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent/30"
+            />
+          </label>
+          <div className="hidden sm:block" />
           <label className="block">
             <span className="text-xs font-medium text-ink-muted">Birth</span>
             <input
-              value={birthDate}
-              onChange={(e) => setBirth(e.target.value)}
-              onBlur={saveFields}
+              {...field('birthDate')}
               placeholder="e.g. 1924"
               className="mt-1 w-full rounded-xl border border-border bg-surface-muted px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent/30"
             />
@@ -179,9 +239,7 @@ export function PersonPanel({ personId, onClose }: Props) {
           <label className="block">
             <span className="text-xs font-medium text-ink-muted">Death</span>
             <input
-              value={deathDate}
-              onChange={(e) => setDeath(e.target.value)}
-              onBlur={saveFields}
+              {...field('deathDate')}
               placeholder="optional"
               className="mt-1 w-full rounded-xl border border-border bg-surface-muted px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent/30"
             />
@@ -218,9 +276,7 @@ export function PersonPanel({ personId, onClose }: Props) {
         <label className="block">
           <span className="text-xs font-medium text-ink-muted">Notes</span>
           <textarea
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
-            onBlur={saveFields}
+            {...field('notes')}
             rows={4}
             className="mt-1 w-full rounded-xl border border-border bg-surface-muted px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent/30 resize-y min-h-[96px]"
           />
@@ -251,7 +307,7 @@ export function PersonPanel({ personId, onClose }: Props) {
           </ul>
           <AddRelation
             label="Add parent"
-            options={others}
+            options={others.filter((o) => !isAncestorOrSelf(tree, personId, o.id))}
             onPick={(id) => addParentChild(id, personId)}
           />
         </section>
@@ -281,7 +337,7 @@ export function PersonPanel({ personId, onClose }: Props) {
           </ul>
           <AddRelation
             label="Add child"
-            options={others}
+            options={others.filter((o) => !isAncestorOrSelf(tree, o.id, personId))}
             onPick={(id) => addParentChild(personId, id)}
           />
         </section>

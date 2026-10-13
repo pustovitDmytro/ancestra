@@ -15,6 +15,7 @@ export function addPersonOp(
     id,
     firstName: partial.firstName,
     lastName: partial.lastName,
+    nameSuffix: partial.nameSuffix,
     birthDate: partial.birthDate,
     deathDate: partial.deathDate,
     notes: partial.notes,
@@ -65,7 +66,8 @@ export function syncPersonDateEventsOp(
   }
 }
 
-export function removePersonOp(tree: TreeState, id: PersonId): void {
+export function removePersonOp(tree: TreeState, id: PersonId): boolean {
+  if (!tree.persons[id]) return false;
   delete tree.persons[id];
   tree.parentChild = tree.parentChild.filter((l) => l.parentId !== id && l.childId !== id);
   tree.partnerships = tree.partnerships.filter((p) => p.aId !== id && p.bId !== id);
@@ -75,42 +77,74 @@ export function removePersonOp(tree: TreeState, id: PersonId): void {
       personIds: event.personIds.filter((pid) => pid !== id),
     }))
     .filter((event) => event.personIds.length > 0);
+  return true;
 }
 
-export function addParentChildOp(tree: TreeState, parentId: PersonId, childId: PersonId): void {
-  if (parentId === childId) return;
-  if (!tree.persons[parentId] || !tree.persons[childId]) return;
+/** True when `ancestorId` is `personId` itself or reachable from it through parent links */
+export function isAncestorOrSelf(tree: TreeState, ancestorId: PersonId, personId: PersonId): boolean {
+  if (ancestorId === personId) return true;
+  const parentsOf = new Map<PersonId, PersonId[]>();
+  for (const l of tree.parentChild) {
+    const ps = parentsOf.get(l.childId) ?? [];
+    ps.push(l.parentId);
+    parentsOf.set(l.childId, ps);
+  }
+  const seen = new Set<PersonId>([personId]);
+  const queue = [personId];
+  while (queue.length) {
+    const cur = queue.pop() as PersonId;
+    for (const p of parentsOf.get(cur) ?? []) {
+      if (p === ancestorId) return true;
+      if (!seen.has(p)) {
+        seen.add(p);
+        queue.push(p);
+      }
+    }
+  }
+  return false;
+}
+
+export function addParentChildOp(tree: TreeState, parentId: PersonId, childId: PersonId): boolean {
+  if (!tree.persons[parentId] || !tree.persons[childId]) return false;
+  // A child that is already an ancestor of the parent would close a loop.
+  if (isAncestorOrSelf(tree, childId, parentId)) return false;
   const exists = tree.parentChild.some(
     (l) => l.parentId === parentId && l.childId === childId
   );
-  if (exists) return;
+  if (exists) return false;
   tree.parentChild.push({
     id: createId('pc'),
     parentId,
     childId,
   });
+  return true;
 }
 
-export function removeParentChildOp(tree: TreeState, linkId: string): void {
+export function removeParentChildOp(tree: TreeState, linkId: string): boolean {
+  const before = tree.parentChild.length;
   tree.parentChild = tree.parentChild.filter((l) => l.id !== linkId);
+  return tree.parentChild.length !== before;
 }
 
-export function addPartnershipOp(tree: TreeState, aId: PersonId, bId: PersonId): void {
-  if (aId === bId) return;
-  if (!tree.persons[aId] || !tree.persons[bId]) return;
+export function addPartnershipOp(tree: TreeState, aId: PersonId, bId: PersonId): boolean {
+  if (aId === bId) return false;
+  if (!tree.persons[aId] || !tree.persons[bId]) return false;
   const exists = tree.partnerships.some(
     (p) => (p.aId === aId && p.bId === bId) || (p.aId === bId && p.bId === aId)
   );
-  if (exists) return;
+  if (exists) return false;
   tree.partnerships.push({ id: createId('ps'), aId, bId });
+  return true;
 }
 
-export function removePartnershipOp(tree: TreeState, linkId: string): void {
+export function removePartnershipOp(tree: TreeState, linkId: string): boolean {
+  const before = tree.partnerships.length;
   tree.partnerships = tree.partnerships.filter((p) => p.id !== linkId);
+  return tree.partnerships.length !== before;
 }
 
 export function personDisplayName(p: Person): string {
-  const t = `${p.firstName} ${p.lastName}`.trim();
+  const t = [p.firstName, p.lastName, p.nameSuffix].filter((s) => s?.trim()).join(' ').trim();
   return t || 'Unnamed';
 }
 

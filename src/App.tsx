@@ -1,4 +1,6 @@
 import { AppShell } from '@/components/layout/AppShell';
+import { ErrorBoundary } from '@/components/ErrorBoundary';
+import { PersistenceBanner } from '@/components/status/PersistenceBanner';
 import { Header } from '@/components/layout/Header';
 import { Toolbar } from '@/components/toolbar/Toolbar';
 import { FamilyTreeCanvas } from '@/components/tree/FamilyTreeCanvas';
@@ -25,6 +27,8 @@ export default function App() {
   return (
     <AppShell>
       <Header />
+      <PersistenceBanner />
+      <ErrorBoundary>
       <Toolbar />
       {!hydrated ? (
         <div className="flex flex-1 items-center justify-center p-8 text-sm text-ink-muted">
@@ -52,6 +56,7 @@ export default function App() {
           <PersonPanel personId={selectedId} onClose={() => selectPerson(null)} />
         </div>
       )}
+      </ErrorBoundary>
     </AppShell>
   );
 }

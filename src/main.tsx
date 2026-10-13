@@ -2,16 +2,32 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { loadTree } from '@/db';
 import { ensureTreeEvents } from '@/lib/familyEvents';
+import { normalizeTree } from '@/lib/treeValidation';
 import { useTreeStore } from '@/store/treeStore';
 import App from './App';
 import './index.css';
 
 async function bootstrap() {
-  const data = await loadTree();
-  if (data) {
-    useTreeStore.getState().importTree(ensureTreeEvents(data));
+  const store = useTreeStore.getState();
+  try {
+    const data = await loadTree();
+    if (data) {
+      const { tree, removed } = normalizeTree(data);
+      store.hydrateTree(ensureTreeEvents(tree));
+      if (removed > 0) {
+        console.warn(`Removed ${removed} broken records from the saved tree`);
+        store.setPersistence('ok', `${removed} broken links or records were removed from your saved tree.`);
+      }
+    }
+  } catch (err) {
+    console.error(err);
+    // Saving an empty tree now would overwrite the stored one.
+    store.setPersistence(
+      'disabled',
+      "Couldn't load your saved tree. Changes won't be saved until you reload the page."
+    );
   }
-  useTreeStore.getState().setHydrated(true);
+  store.setHydrated(true);
 }
 
 void bootstrap().then(() => {

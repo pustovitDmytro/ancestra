@@ -9,6 +9,10 @@ import {
   personDisplayName,
 } from '@/lib/treeOps';
 import { sampleTree } from '@/data/sampleTree';
+import { downloadFile } from '@/lib/download';
+import type { TreeState } from '@/types';
+
+const REPLACE_PROMPT = 'Replace the current tree? You can undo this.';
 
 export function Toolbar() {
   const gedRef = useRef<HTMLInputElement>(null);
@@ -46,14 +50,12 @@ export function Toolbar() {
     }
   };
 
-  const download = (filename: string, mime: string, body: string) => {
-    const blob = new Blob([body], { type: mime });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    a.click();
-    URL.revokeObjectURL(url);
+  const download = downloadFile;
+
+  const replaceTree = (next: TreeState): boolean => {
+    if (!empty && !confirm(REPLACE_PROMPT)) return false;
+    importTree(next);
+    return true;
   };
 
   const onGedFile = (e: ChangeEvent<HTMLInputElement>) => {
@@ -63,8 +65,7 @@ export function Toolbar() {
     reader.onload = () => {
       const text = typeof reader.result === 'string' ? reader.result : '';
       try {
-        const parsed = parseGedcom(text);
-        importTree(parsed);
+        replaceTree(parseGedcom(text));
       } catch (err) {
         console.error(err);
         alert('Could not parse GEDCOM file.');
@@ -81,9 +82,12 @@ export function Toolbar() {
     reader.onload = () => {
       const text = typeof reader.result === 'string' ? reader.result : '';
       try {
-        const parsed = parseTreeJson(text);
-        importTree(parsed);
-      } catch {
+        const { tree: parsed, removed } = parseTreeJson(text);
+        if (replaceTree(parsed) && removed > 0) {
+          alert(`Imported. ${removed} broken links or records were skipped.`);
+        }
+      } catch (err) {
+        console.error(err);
         alert('Invalid JSON tree file.');
       }
     };
@@ -189,7 +193,7 @@ export function Toolbar() {
 
         <button
           type="button"
-          onClick={() => importTree(structuredClone(sampleTree))}
+          onClick={() => replaceTree(structuredClone(sampleTree))}
           className="rounded-xl border border-dashed border-border px-3 py-2 text-sm text-ink-muted hover:border-accent/50 hover:text-ink transition"
         >
           Load sample
