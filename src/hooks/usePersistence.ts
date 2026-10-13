@@ -20,21 +20,30 @@ function useWriterLock(): void {
   useEffect(() => {
     if (!hydrated || !navigator.locks) return;
     const release = new AbortController();
-    navigator.locks
-      .request(LOCK_NAME, { ifAvailable: true }, (lock) => {
-        if (!lock) {
-          useTreeStore
-            .getState()
-            .setPersistence(
-              'readonly',
-              'Ancestra is open in another tab. Changes here are not saved — close the other tab and reload.'
-            );
-          return undefined;
-        }
-        return new Promise<void>((resolve) => release.signal.addEventListener('abort', () => resolve()));
-      })
-      .catch((err) => console.error(err));
-    return () => release.abort();
+    // Deferred so a StrictMode mount-unmount-mount asks for the lock only once.
+    const timer = setTimeout(() => {
+      navigator.locks
+        .request(LOCK_NAME, { ifAvailable: true }, (lock) => {
+          if (release.signal.aborted) return undefined;
+          if (!lock) {
+            useTreeStore
+              .getState()
+              .setPersistence(
+                'readonly',
+                'Ancestra is open in another tab. Changes here are not saved — close the other tab and reload.'
+              );
+            return undefined;
+          }
+          return new Promise<void>((resolve) =>
+            release.signal.addEventListener('abort', () => resolve())
+          );
+        })
+        .catch((err) => console.error(err));
+    }, 0);
+    return () => {
+      clearTimeout(timer);
+      release.abort();
+    };
   }, [hydrated]);
 }
 
