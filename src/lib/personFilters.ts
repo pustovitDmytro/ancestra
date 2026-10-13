@@ -64,10 +64,10 @@ function matchesGender(person: Person, gender: GenderFilter): boolean {
   return person.gender === gender;
 }
 
-function matchesLife(person: Person, life: LifeFilter): boolean {
+function matchesLife(person: Person, life: LifeFilter, deceased: Set<string>): boolean {
   if (life === 'all') return true;
-  if (life === 'living') return !person.deathDate?.trim();
-  return !!person.deathDate?.trim();
+  const dead = deceased.has(person.id) || !!person.deathDate?.trim();
+  return life === 'deceased' ? dead : !dead;
 }
 
 function matchesPhoto(person: Person, photo: PhotoFilter): boolean {
@@ -97,13 +97,17 @@ function comparePeople(a: Person, b: Person, sort: PeopleSort): number {
   return sort === 'birth-asc' ? cmp : -cmp;
 }
 
-export function filterAndSortPeople(persons: Person[], filters: PeopleFilters): Person[] {
+export function filterAndSortPeople(
+  persons: Person[],
+  filters: PeopleFilters,
+  deceased: Set<string> = new Set()
+): Person[] {
   return persons
     .filter(
       (p) =>
         matchesQuery(p, filters.query) &&
         matchesGender(p, filters.gender) &&
-        matchesLife(p, filters.life) &&
+        matchesLife(p, filters.life, deceased) &&
         matchesPhoto(p, filters.photo)
     )
     .sort((a, b) => comparePeople(a, b, filters.sort));

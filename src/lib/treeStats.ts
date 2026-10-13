@@ -1,7 +1,13 @@
-import type { Person, TreeState } from '@/types';
+import type { PersonId, TreeState } from '@/types';
 
-export function isPersonDeceased(person: Person): boolean {
-  return !!person.deathDate?.trim();
+/** People with a death date or any DEAT record — GEDCOM often marks a death without a date */
+export function deceasedPersonIds(tree: TreeState): Set<PersonId> {
+  const ids = new Set<PersonId>();
+  for (const p of Object.values(tree.persons)) if (p.deathDate?.trim()) ids.add(p.id);
+  for (const e of tree.events ?? []) {
+    if (e.type === 'DEAT' && e.personIds.length === 1) ids.add(e.personIds[0]!);
+  }
+  return ids;
 }
 
 export interface TreeStats {
@@ -11,14 +17,7 @@ export interface TreeStats {
 }
 
 export function computeTreeStats(tree: TreeState): TreeStats {
-  const people = Object.values(tree.persons);
-  let deceased = 0;
-  for (const person of people) {
-    if (isPersonDeceased(person)) deceased++;
-  }
-  return {
-    total: people.length,
-    living: people.length - deceased,
-    deceased,
-  };
+  const total = Object.keys(tree.persons).length;
+  const deceased = [...deceasedPersonIds(tree)].filter((id) => tree.persons[id]).length;
+  return { total, living: total - deceased, deceased };
 }

@@ -17,7 +17,7 @@ function StatItem({ label, value }: { label: string; value: number }) {
 
 export function TreeStats({ compact = false }: Props) {
   const tree = useTreeStore((s) => s.tree);
-  const stats = useMemo(() => computeTreeStats(tree), [tree.persons]);
+  const stats = useMemo(() => computeTreeStats(tree), [tree]);
 
   if (stats.total === 0) return null;
 

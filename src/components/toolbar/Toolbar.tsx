@@ -60,19 +60,15 @@ export function Toolbar() {
 
   const onGedFile = (e: ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0];
+    e.target.value = '';
     if (!f) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      const text = typeof reader.result === 'string' ? reader.result : '';
-      try {
-        replaceTree(parseGedcom(text));
-      } catch (err) {
+    // Bytes, not text: the file's own CHAR header decides the encoding.
+    f.arrayBuffer()
+      .then((buf) => replaceTree(parseGedcom(buf)))
+      .catch((err) => {
         console.error(err);
         alert('Could not parse GEDCOM file.');
-      }
-    };
-    reader.readAsText(f);
-    e.target.value = '';
+      });
   };
 
   const onJsonFile = (e: ChangeEvent<HTMLInputElement>) => {
