@@ -44,7 +44,7 @@ The built assets are static; there is no service worker, so the app needs the se
 
 ## GEDCOM
 
-The parser supports a subset: individuals (`INDI`) with names, sex and life events (birth, death, burial, occupation, residence, `EVEN` and similar, with `DATE`, `PLAC` and `TYPE`), and families (`FAM`) with `HUSB`, `WIFE`, `CHIL` and family events such as marriage and divorce. Notes, sources, media and `CONC`/`CONT` continuations are ignored. Export writes people, families and all stored events.
+The parser supports a subset: individuals (`INDI`) with names (including a suffix such as `Jr`), sex, notes and life events (birth, death, burial, occupation, residence, `EVEN` and similar, with `DATE`, `PLAC` and `TYPE`), and families (`FAM`) with `HUSB`, `WIFE`, `CHIL` and family events such as marriage and divorce. `CONC`/`CONT` continuations and shared `NOTE` records are read; sources and media are ignored. Files are decoded by their `CHAR` header: UTF-8, UTF-16, ANSEL, windows-1251 and windows-1252. Export writes GEDCOM 5.5.1 in UTF-8 with people, families, notes and all stored events.
 
 ## Tests
 
@@ -55,3 +55,10 @@ npm run test:visual           # renders every fixture and saves screenshots to t
 ```
 
 Fixtures in `tests/fixtures/` are public sample trees (see `tests/fixtures/README.md`). Put private trees in `ged/` — it is git-ignored, and when present the tests also run the full layout checks on those files.
+
+Every tree is held to the layout invariants (children below parents, partners side by side, each parent's family on its own side, the home person under their parents, no overlaps). A tree can make a rule impossible — for example when both parents descend from the same ancestors — and then the test skips that rule for that tree only. To see every violation and every such case:
+
+```bash
+npm run layout:report                        # all fixtures and ged/
+npm run layout:report -- path/to/tree.ged    # one file
+```

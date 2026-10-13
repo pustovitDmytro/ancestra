@@ -2,24 +2,34 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
-  assertLayoutInvariants,
   collectLayoutViolations,
+  formatLayoutViolation,
+  LAYOUT_RULES,
   layoutNodeCenterX,
+  type LayoutRule,
 } from '@/lib/layoutAssertions';
-import { computeFamilyLayout, NODE_W, PARTNER_GAP } from '@/lib/layoutTree';
+import { computeFamilyLayout, NODE_W, PARTNER_GAP, type LayoutDiagnostics } from '@/lib/layoutTree';
 import { parseGedcom } from '@/services/gedcom';
 import type { TreeState } from '@/types';
 
 const FIXTURE_DIR = join(process.cwd(), 'tests/fixtures');
 /** Private trees kept out of git; covered by the strict suite when present locally */
 const GED_DIR = join(process.cwd(), 'ged');
-/** Public fixtures the current layout satisfies in full; the rest only get smoke checks */
-const STRICT_FIXTURES = new Set(['basic.ged']);
+/**
+ * Every public fixture is held to every rule, except a rule its tree makes impossible.
+ * A skip names the diagnostic that proves it, and `npm run layout:report` lists the cases.
+ */
+const SKIPPED_RULES: Record<string, Partial<Record<LayoutRule, keyof LayoutDiagnostics>>> = {
+  // Pedigree collapse: the same people are ancestors of both of Catherine Grey's parents.
+  'english-tudor-royal-family.ged': { 'branch-separation': 'sharedAncestry' },
+  // Henry Reade and Anne Windebank, siblings of the two Reade/Windibank spouses, married each other.
+  'washington-family.ged': { 'branch-separation': 'intermarriedSiblings' },
+};
 
 interface LayoutCase {
   label: string;
   path: string;
-  strict: boolean;
+  skipped: Partial<Record<LayoutRule, keyof LayoutDiagnostics>>;
   /** Proband placement checks were tuned on the private trees and fail on public ones */
   probandChecks: boolean;
 }
@@ -39,20 +49,20 @@ function listCases(): LayoutCase[] {
     ...listGedFiles(FIXTURE_DIR).map((f) => ({
       label: basename(f, '.ged'),
       path: join(FIXTURE_DIR, f),
-      strict: STRICT_FIXTURES.has(f),
+      skipped: SKIPPED_RULES[f] ?? {},
       probandChecks: false,
     })),
     ...listGedFiles(GED_DIR).map((f) => ({
       label: `local/${basename(f, '.ged')}`,
       path: join(GED_DIR, f),
-      strict: true,
+      skipped: {},
       probandChecks: true,
     })),
   ];
 }
 
 function loadGedTree(path: string): TreeState {
-  return parseGedcom(readFileSync(path, 'utf8'));
+  return parseGedcom(readFileSync(path));
 }
 
 function layoutFor(tree: TreeState) {
@@ -66,6 +76,7 @@ function layoutFor(tree: TreeState) {
       proband: result.proband,
       branchSide: result.branchSide,
     },
+    diagnostics: result.diagnostics,
     families: result.families,
   };
 }
@@ -133,16 +144,10 @@ function kinClosureOf(tree: TreeState, parentId: string): Set<string> {
 describe('family tree layout invariants', () => {
   const cases = listCases();
 
-  for (const { label, path, strict, probandChecks } of cases) {
+  for (const { label, path, skipped, probandChecks } of cases) {
     describe(label, () => {
-      const { tree, layout } = layoutFor(loadGedTree(path));
-
-      it('people never overlap on a row', () => {
-        const violations = collectLayoutViolations(tree, layout).filter(
-          (v) => v.rule === 'no-overlap'
-        );
-        expect(violations).toEqual([]);
-      });
+      const { tree, layout, diagnostics } = layoutFor(loadGedTree(path));
+      const violations = collectLayoutViolations(tree, layout);
 
       it('exports render coordinates for every person', () => {
         for (const id of Object.keys(tree.persons)) {
@@ -153,32 +158,20 @@ describe('family tree layout invariants', () => {
         }
       });
 
-      if (!strict) return;
-
-      it('children are always below parents', () => {
-        const violations = collectLayoutViolations(tree, layout).filter(
-          (v) => v.rule === 'children-below-parents'
-        );
-        expect(violations).toEqual([]);
-      });
-
-      it('married partners are adjacent on the same row', () => {
-        const violations = collectLayoutViolations(tree, layout).filter(
-          (v) => v.rule === 'married-adjacent'
-        );
-        expect(violations).toEqual([]);
-      });
-
-      it('spouse family lines stay on their side of the couple hub', () => {
-        const violations = collectLayoutViolations(tree, layout).filter(
-          (v) => v.rule === 'branch-separation'
-        );
-        expect(violations).toEqual([]);
-      });
-
-      it('passes all layout invariants together', () => {
-        expect(() => assertLayoutInvariants(tree, layout)).not.toThrow();
-      });
+      for (const rule of LAYOUT_RULES) {
+        const reason = skipped[rule];
+        if (reason) {
+          it(`skips ${rule} only because the tree has ${reason}`, () => {
+            const found = diagnostics[reason];
+            expect(found instanceof Set ? found.size : found.length).toBeGreaterThan(0);
+          });
+          continue;
+        }
+        it(`holds ${rule}`, () => {
+          const hits = violations.filter((v) => v.rule === rule).map((v) => formatLayoutViolation(v, tree));
+          expect(hits).toEqual([]);
+        });
+      }
 
       if (!probandChecks || parentsOf(tree, layout.proband).length !== 2) return;
 

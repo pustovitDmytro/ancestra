@@ -19,8 +19,8 @@ export const COLLATERAL_ANCHOR_TOP = NODE_ANCHOR_TOP;
 
 /** Gap between a spine node and the first collateral relative beside it */
 const COLLATERAL_GAP = 36;
-/** Horizontal gap between collateral sibling blocks */
-const COLLATERAL_SIB_GAP = 32;
+/** Horizontal gap between collateral sibling blocks; matches the row gap the overlap pass keeps */
+const COLLATERAL_SIB_GAP = 36;
 /** Horizontal gap between unrelated root subtrees */
 const FAMILY_GAP = 96;
 /** Vertical gap between generations */
@@ -31,6 +31,16 @@ export const PARTNER_GAP = 24;
 export interface LayoutPosition {
   x: number;
   y: number;
+}
+
+/** Places where a tree itself rules out a layout invariant */
+export interface LayoutDiagnostics {
+  /** Direct ancestors of both proband parents (pedigree collapse) */
+  sharedAncestry: Set<PersonId>;
+  /** Partners kept on different rows because one descends from the other's line */
+  crossGenerationMarriages: Array<[PersonId, PersonId]>;
+  /** A sibling of each partner in a spine couple married to each other: no fan side fits both */
+  intermarriedSiblings: Array<[PersonId, PersonId]>;
 }
 
 export interface FamilyGroupLayout {
@@ -91,112 +101,154 @@ function siblingOrder(tree: TreeState, a: PersonId, b: PersonId): number {
   return nameKey(pa).localeCompare(nameKey(pb));
 }
 
+export interface GenerationResult {
+  generations: Map<PersonId, number>;
+  /** Partners that cannot share a row: one is the other's descendant through another line */
+  crossGenerationMarriages: Array<[PersonId, PersonId]>;
+}
+
 /**
  * Generations:
- *   1) Longest path from any source — gen(child) ≥ gen(parent) + 1.
- *   2) Anchor "married-in" spouses (no own parents) to their partner's gen,
- *      so the spouse sits on the row of the partner instead of in row 0.
- *   3) Re-propagate downward to keep child rows consistent.
+ *   1) Partners form clusters that share one row; a marriage whose partners are
+ *      linked by descent cannot, and is reported instead of merged.
+ *   2) Longest path over the cluster graph — gen(child) ≥ gen(parent) + 1.
+ *   3) Pull every parent cluster down to one row above its nearest child, so a
+ *      shorter ancestry line does not float above the other side.
  */
-export function computeGenerations(tree: TreeState): Map<PersonId, number> {
+export function computeGenerationLayers(tree: TreeState): GenerationResult {
   const ids = Object.keys(tree.persons);
-  const gen = new Map<PersonId, number>(ids.map((id) => [id, 0]));
+  const leader = new Map<PersonId, PersonId>(ids.map((id) => [id, id]));
+  const find = (id: PersonId): PersonId => {
+    let root = id;
+    while (leader.get(root) !== root) root = leader.get(root)!;
+    leader.set(id, root);
+    return root;
+  };
 
-  let changed = true;
-  let guard = 0;
-  while (changed && guard++ < ids.length + 4) {
-    changed = false;
-    for (const { parentId, childId } of tree.parentChild) {
-      if (!tree.persons[parentId] || !tree.persons[childId]) continue;
-      const next = (gen.get(parentId) ?? 0) + 1;
-      if (next > (gen.get(childId) ?? 0)) {
-        gen.set(childId, next);
-        changed = true;
+  const links = tree.parentChild.filter((l) => tree.persons[l.parentId] && tree.persons[l.childId]);
+
+  /** Is cluster `to` reachable from cluster `from` going down parent→child links? */
+  const reaches = (from: PersonId, to: PersonId): boolean => {
+    const down = new Map<PersonId, PersonId[]>();
+    for (const l of links) {
+      const a = find(l.parentId);
+      const list = down.get(a) ?? [];
+      list.push(find(l.childId));
+      down.set(a, list);
+    }
+    const seen = new Set<PersonId>([from]);
+    const stack = [from];
+    while (stack.length) {
+      const cur = stack.pop()!;
+      if (cur === to) return true;
+      for (const n of down.get(cur) ?? []) {
+        if (!seen.has(n)) {
+          seen.add(n);
+          stack.push(n);
+        }
       }
+    }
+    return false;
+  };
+
+  const crossGenerationMarriages: Array<[PersonId, PersonId]> = [];
+  const seenPairs = new Set<string>();
+  for (const ps of tree.partnerships) {
+    if (!tree.persons[ps.aId] || !tree.persons[ps.bId] || ps.aId === ps.bId) continue;
+    const key = [ps.aId, ps.bId].sort().join('|');
+    if (seenPairs.has(key)) continue;
+    seenPairs.add(key);
+    const a = find(ps.aId);
+    const b = find(ps.bId);
+    if (a === b) continue;
+    if (reaches(a, b) || reaches(b, a)) {
+      crossGenerationMarriages.push([ps.aId, ps.bId]);
+      continue;
+    }
+    leader.set(a, b);
+  }
+
+  const clusters = new Set(ids.map(find));
+  const children = new Map<PersonId, Set<PersonId>>();
+  const parentCount = new Map<PersonId, number>([...clusters].map((c) => [c, 0]));
+  for (const l of links) {
+    const p = find(l.parentId);
+    const c = find(l.childId);
+    if (p === c) continue;
+    const set = children.get(p) ?? new Set<PersonId>();
+    if (set.has(c)) continue;
+    set.add(c);
+    children.set(p, set);
+    parentCount.set(c, (parentCount.get(c) ?? 0) + 1);
+  }
+
+  // Kahn's order; input loops are rejected upstream, leftovers keep row 0.
+  const order: PersonId[] = [];
+  const indeg = new Map(parentCount);
+  const queue = [...clusters].filter((c) => indeg.get(c) === 0);
+  while (queue.length) {
+    const c = queue.shift()!;
+    order.push(c);
+    for (const n of children.get(c) ?? []) {
+      indeg.set(n, indeg.get(n)! - 1);
+      if (indeg.get(n) === 0) queue.push(n);
     }
   }
 
-  // Sibling groups: all children sharing the same parent set (a "unit").
-  const siblingGroups: PersonId[][] = [];
+  const layer = new Map<PersonId, number>([...clusters].map((c) => [c, 0]));
+  for (const c of order) {
+    for (const n of children.get(c) ?? []) {
+      layer.set(n, Math.max(layer.get(n)!, layer.get(c)! + 1));
+    }
+  }
+  const siblingGroups = new Map<string, Set<PersonId>>();
   {
-    const childParents = new Map<PersonId, PersonId[]>();
-    for (const pc of tree.parentChild) {
-      if (!tree.persons[pc.parentId] || !tree.persons[pc.childId]) continue;
-      const list = childParents.get(pc.childId) ?? [];
-      if (!list.includes(pc.parentId)) list.push(pc.parentId);
-      childParents.set(pc.childId, list);
+    const parentsOfCluster = new Map<PersonId, Set<PersonId>>();
+    for (const l of links) {
+      const set = parentsOfCluster.get(l.childId) ?? new Set<PersonId>();
+      set.add(l.parentId);
+      parentsOfCluster.set(l.childId, set);
     }
-    const byKey = new Map<string, PersonId[]>();
-    for (const [child, parents] of childParents) {
+    for (const [child, parents] of parentsOfCluster) {
       const key = [...parents].sort().join('|');
-      const list = byKey.get(key) ?? [];
-      list.push(child);
-      byKey.set(key, list);
+      const group = siblingGroups.get(key) ?? new Set<PersonId>();
+      group.add(find(child));
+      siblingGroups.set(key, group);
     }
-    for (const sibs of byKey.values()) siblingGroups.push(sibs);
   }
 
-  changed = true;
-  guard = 0;
-  const maxIters = Math.max(8, ids.length * 4);
-  while (changed && guard++ < maxIters) {
+  // Soft passes, both only ever move clusters down: parents settle one row above
+  // their nearest child, and siblings share a row whenever their own children allow it.
+  let changed = true;
+  for (let pass = 0; changed && pass < clusters.size + 2; pass++) {
     changed = false;
-    // Equalize partners: both partners share the deeper of their gens.
-    // For genealogy a marriage occupies one row, even if one partner's
-    // ancestry tree is deeper than the other's.
-    for (const ps of tree.partnerships) {
-      if (!tree.persons[ps.aId] || !tree.persons[ps.bId]) continue;
-      const ag = gen.get(ps.aId) ?? 0;
-      const bg = gen.get(ps.bId) ?? 0;
-      if (ag === bg) continue;
-      const m = Math.max(ag, bg);
-      if (ag !== m) {
-        gen.set(ps.aId, m);
-        changed = true;
-      }
-      if (bg !== m) {
-        gen.set(ps.bId, m);
+    for (let i = order.length - 1; i >= 0; i--) {
+      const c = order[i]!;
+      const kids = children.get(c);
+      if (!kids || kids.size === 0) continue;
+      let nearest = Infinity;
+      for (const n of kids) nearest = Math.min(nearest, layer.get(n)!);
+      if (nearest - 1 > layer.get(c)!) {
+        layer.set(c, nearest - 1);
         changed = true;
       }
     }
-    // Equalize siblings: keeping a sibling group on one row avoids the
-    // odd "older sibling, younger sibling" stagger that appears when one
-    // sibling marries into a deeper subtree.
-    for (const sibs of siblingGroups) {
-      let m = 0;
-      for (const s of sibs) m = Math.max(m, gen.get(s) ?? 0);
-      for (const s of sibs) {
-        if ((gen.get(s) ?? 0) !== m) {
-          gen.set(s, m);
+    for (const group of siblingGroups.values()) {
+      let row = -Infinity;
+      for (const c of group) row = Math.max(row, layer.get(c)!);
+      for (const c of group) {
+        if (layer.get(c)! >= row) continue;
+        const fits = [...(children.get(c) ?? [])].every((n) => layer.get(n)! > row);
+        if (fits) {
+          layer.set(c, row);
           changed = true;
         }
       }
     }
-    // Re-propagate downward to keep child rows below their parents'.
-    for (const { parentId, childId } of tree.parentChild) {
-      if (!tree.persons[parentId] || !tree.persons[childId]) continue;
-      const next = (gen.get(parentId) ?? 0) + 1;
-      if (next > (gen.get(childId) ?? 0)) {
-        gen.set(childId, next);
-        changed = true;
-      }
-    }
-    // Upward propagation: if a child got pushed deeper than parent + 1
-    // (e.g. via a partner-equalize step), pull the parent down so the
-    // gap between generations is always exactly one row. Without this,
-    // grandparents on a "shorter" ancestry chain end up far above the
-    // grandparents of their grandchild's other side.
-    for (const { parentId, childId } of tree.parentChild) {
-      if (!tree.persons[parentId] || !tree.persons[childId]) continue;
-      const want = (gen.get(childId) ?? 0) - 1;
-      if (want > (gen.get(parentId) ?? 0)) {
-        gen.set(parentId, want);
-        changed = true;
-      }
-    }
   }
 
-  return gen;
+  const generations = new Map<PersonId, number>(ids.map((id) => [id, layer.get(find(id)) ?? 0]));
+  return { generations, crossGenerationMarriages };
 }
 
 function buildUnits(tree: TreeState): {
@@ -283,46 +335,69 @@ function findProband(tree: TreeState, generations: Map<PersonId, number>): Perso
   return pool[0] ?? ids[0]!;
 }
 
-type BranchSide = 'left' | 'center' | 'right';
+/** `shared`: kin of both proband parents (pedigree collapse) — no side can hold them */
+type BranchSide = 'left' | 'center' | 'right' | 'shared';
 
 export type { BranchSide };
 
+function ancestorsWithDepth(tree: TreeState, id: PersonId): Map<PersonId, number> {
+  const depth = new Map<PersonId, number>([[id, 0]]);
+  const queue = [id];
+  while (queue.length) {
+    const cur = queue.shift()!;
+    for (const p of orderedParents(tree, cur)) {
+      if (depth.has(p)) continue;
+      depth.set(p, depth.get(cur)! + 1);
+      queue.push(p);
+    }
+  }
+  return depth;
+}
+
+/**
+ * Direct ancestors take the side of the proband parent they descend from; collateral
+ * kin then take the side of their nearest direct ancestor, closest generations first.
+ */
 function assignBranchSides(tree: TreeState, proband: PersonId): Map<PersonId, BranchSide> {
   const side = new Map<PersonId, BranchSide>();
 
-  function mark(id: PersonId, s: BranchSide): void {
-    if (!tree.persons[id] || side.has(id)) return;
-    side.set(id, s);
+  const markMarriedIn = (id: PersonId, s: BranchSide) => {
     for (const p of partnersOf(tree, id)) {
-      // Spouses with their own ancestry get their side from markAncestry, not the partner.
-      if (parentsOf(tree, p).length > 0) continue;
-      if (!side.has(p)) mark(p, s);
+      if (!side.has(p) && parentsOf(tree, p).length === 0) side.set(p, s);
     }
-    for (const sib of siblingsOf(tree, id)) mark(sib, s);
-    if (s === 'center') {
-      for (const c of childrenOfPerson(tree, id)) mark(c, 'center');
+  };
+  /** A person, their married-in spouses and all unmarked descendants */
+  const markDown = (id: PersonId, s: BranchSide) => {
+    const stack = [id];
+    while (stack.length) {
+      const cur = stack.pop()!;
+      if (side.has(cur) && cur !== id) continue;
+      if (!side.has(cur)) side.set(cur, s);
+      markMarriedIn(cur, s);
+      for (const c of childrenOfPerson(tree, cur)) if (!side.has(c)) stack.push(c);
     }
+  };
+
+  side.set(proband, 'center');
+  for (const s of siblingsOf(tree, proband)) markDown(s, 'center');
+  markDown(proband, 'center');
+
+  const [father, mother] = orderedParents(tree, proband);
+  const left = father ? ancestorsWithDepth(tree, father) : new Map<PersonId, number>();
+  const right = mother ? ancestorsWithDepth(tree, mother) : new Map<PersonId, number>();
+  const direct: Array<{ id: PersonId; depth: number; s: BranchSide }> = [];
+  for (const [id, depth] of left) direct.push({ id, depth, s: right.has(id) ? 'shared' : 'left' });
+  for (const [id, depth] of right) if (!left.has(id)) direct.push({ id, depth, s: 'right' });
+  for (const d of direct) side.set(d.id, d.s);
+  direct.sort((a, b) => a.depth - b.depth);
+
+  for (const { id, s } of direct) {
+    markMarriedIn(id, s);
+    for (const sib of siblingsOf(tree, id)) if (!side.has(sib)) markDown(sib, s);
   }
-
-  function markAncestry(id: PersonId, s: 'left' | 'right'): void {
-    mark(id, s);
-    for (const p of orderedParents(tree, id)) markAncestry(p, s);
-    for (const sib of siblingsOf(tree, id)) {
-      mark(sib, s);
-      for (const c of childrenOfPerson(tree, sib)) mark(c, s);
-    }
-  }
-
-  mark(proband, 'center');
-  for (const s of siblingsOf(tree, proband)) mark(s, 'center');
-  for (const c of childrenOfPerson(tree, proband)) mark(c, 'center');
-
-  const ps = orderedParents(tree, proband);
-  if (ps[0]) markAncestry(ps[0], 'left');
-  if (ps[1]) markAncestry(ps[1], 'right');
 
   for (const id of Object.keys(tree.persons)) {
-    if (!side.has(id)) mark(id, 'center');
+    if (!side.has(id)) side.set(id, 'center');
   }
   return side;
 }
@@ -394,6 +469,7 @@ export function computeFamilyLayout(
   spine: Set<PersonId>;
   proband: PersonId;
   branchSide: Map<PersonId, BranchSide>;
+  diagnostics: LayoutDiagnostics;
 } {
   const positions = new Map<PersonId, LayoutPosition>();
   const ids = Object.keys(tree.persons);
@@ -405,25 +481,31 @@ export function computeFamilyLayout(
       spine: new Set(),
       proband: '',
       branchSide: new Map(),
+      diagnostics: { sharedAncestry: new Set(), crossGenerationMarriages: [], intermarriedSiblings: [] },
     };
   }
 
-  const generations = computeGenerations(tree);
+  const { generations, crossGenerationMarriages } = computeGenerationLayers(tree);
   const { units } = buildUnits(tree);
 
   const minGen = Math.min(...generations.values());
   const genY = (g: number) => (g - minGen) * (NODE_H + GAP_Y);
+  /** Siblings can sit on different rows when one married into a deeper line */
+  const rowOf = (id: PersonId) => genY(generations.get(id) ?? 0);
 
   const proband = options?.anchorId ?? findProband(tree, generations);
   const spine = computeAncestralSpine(tree, proband);
   const branchSide = assignBranchSides(tree, proband);
+  const sharedAncestry = new Set([...branchSide].filter(([, s]) => s === 'shared').map(([id]) => id));
 
   function onSpine(personId: PersonId): boolean {
     return spine.has(personId);
   }
 
+  /** Placement side: shared kin is centered like the proband's own line */
   function sideOf(personId: PersonId): BranchSide {
-    return branchSide.get(personId) ?? 'center';
+    const s = branchSide.get(personId);
+    return !s || s === 'shared' ? 'center' : s;
   }
 
   function nodeW(personId: PersonId): number {
@@ -432,7 +514,8 @@ export function computeFamilyLayout(
 
   /** Married-in spouse placed adjacent to their partner. */
   function adjacentPartnerOf(personId: PersonId): PersonId | null {
-    const partners = partnersOf(tree, personId);
+    const row = generations.get(personId);
+    const partners = partnersOf(tree, personId).filter((p) => generations.get(p) === row);
     if (partners.length === 0) return null;
     const meHas = parentsOf(tree, personId).length > 0;
     for (const p of partners) {
@@ -535,6 +618,8 @@ export function computeFamilyLayout(
   }
 
   function setPos(personId: PersonId, leftX: number, y: number): void {
+    // Spine people are seated once, by their strip.
+    if (onSpine(personId) && placed.has(personId)) return;
     positions.set(personId, { x: leftX, y });
     placed.add(personId);
   }
@@ -572,90 +657,10 @@ export function computeFamilyLayout(
     return pos.x + w / 2;
   }
 
-  const SPINE_COUPLE_W = NODE_W * 2 + PARTNER_GAP;
-
-  /** Parent couple sits above child, extending away from the tree midline. */
-  function outwardCoupleCenter(childCenterX: number, side: BranchSide): number {
-    if (side === 'left') return childCenterX - SPINE_COUPLE_W / 2;
-    if (side === 'right') return childCenterX + SPINE_COUPLE_W / 2;
-    return childCenterX;
-  }
-
-  function outwardSingleCenter(childCenterX: number, side: BranchSide): number {
-    if (side === 'left') return childCenterX - NODE_W / 2;
-    if (side === 'right') return childCenterX + NODE_W / 2;
-    return childCenterX;
-  }
-
-  function placeParentCouple(
-    childCenterX: number,
-    y: number,
-    father: PersonId,
-    mother: PersonId,
-    force = false,
-    childSide: BranchSide = 'center'
-  ): void {
-    if (!force && placed.has(father) && placed.has(mother)) return;
-
-    const { left: leftP, right: rightP } = coupleSlots(father, mother);
-    let cx =
-      childSide === 'center'
-        ? childCenterX
-        : coupleCenterFromParentHubs(leftP, rightP) ?? outwardCoupleCenter(childCenterX, childSide);
-    const coupleW = SPINE_COUPLE_W;
-    if (force) {
-      let left = cx - coupleW / 2;
-      let right = left + coupleW;
-      let guard = 0;
-      const step = coupleW + ROW_MIN_GAP;
-      while (sameBranchSpineOverlaps(y, left, right, leftP, rightP, childSide) && guard++ < 64) {
-        if (childSide === 'left') cx -= step;
-        else cx += step;
-        left = cx - coupleW / 2;
-        right = left + coupleW;
-      }
-    }
-
-    placeSpineCoupleAt(leftP, rightP, cx, y);
-  }
-
-  function sameBranchSpineOverlaps(
-    y: number,
-    left: number,
-    right: number,
-    skipA: PersonId,
-    skipB: PersonId,
-    side: BranchSide
-  ): boolean {
-    const skip = new Set([skipA, skipB]);
-    for (const [id, pos] of positions) {
-      if (pos.y !== y || !onSpine(id) || skip.has(id)) continue;
-      const idSide = sideOf(id);
-      if (side !== 'center' && idSide !== 'center' && idSide !== side) continue;
-      const r = pos.x + NODE_W;
-      if (left < r + ROW_MIN_GAP && right > pos.x - ROW_MIN_GAP) return true;
-    }
-    return false;
-  }
-
-  function shiftColumn(personId: PersonId, dx: number): void {
-    if (dx === 0) return;
-    const stack = [personId];
-    const seen = new Set<PersonId>();
-    while (stack.length) {
-      const cur = stack.pop()!;
-      if (seen.has(cur)) continue;
-      seen.add(cur);
-      for (const c of childrenOfPerson(tree, cur)) stack.push(c);
-      const pos = positions.get(cur);
-      if (pos) pos.x += dx;
-      const partner = adjacentPartnerOf(cur);
-      if (partner && !seen.has(partner)) {
-        seen.add(partner);
-        const pp = positions.get(partner);
-        if (pp && pp.y === pos?.y) pp.x += dx;
-      }
-    }
+  /** One person's own center; nodeCenterX is the center of their couple block */
+  function personCenterX(personId: PersonId): number {
+    const pos = positions.get(personId);
+    return pos ? pos.x + nodeW(personId) / 2 : 0;
   }
 
   function placeCollateralDescendants(personId: PersonId, centerX: number): void {
@@ -699,149 +704,156 @@ export function computeFamilyLayout(
     }
   }
 
-  /** Walk up the spine only — no collateral yet. */
-  function layoutSpineUp(childId: PersonId, childCenterX: number): void {
-    const childSide = sideOf(childId);
-    const ps = orderedParents(tree, childId).filter((p) => onSpine(p));
-    if (ps.length === 2) {
-      const y = genY(generations.get(ps[0]!) ?? 0);
-      const fatherCenter = childCenterX - NODE_W / 2 - PARTNER_GAP / 2;
-      const motherCenter = childCenterX + NODE_W / 2 + PARTNER_GAP / 2;
-      layoutSpineUp(ps[0]!, fatherCenter);
-      layoutSpineUp(ps[1]!, motherCenter);
-      placeParentCouple(childCenterX, y, ps[0]!, ps[1]!, false, childSide);
-    } else if (ps.length === 1) {
-      layoutSpineUp(ps[0]!, childCenterX);
-      if (!placed.has(ps[0]!)) {
-        const cx = outwardSingleCenter(childCenterX, childSide);
-        placeCouple(ps[0]!, cx, genY(generations.get(ps[0]!) ?? 0), true);
-      }
+  type Dir = 'left' | 'right' | 'center';
+  /** Which way a spine person's sibling fan and married-in spouses grow */
+  const stripDir = new Map<PersonId, Dir>();
+  /** Offset of a spine person's parent hub from their own center */
+  const hubOffset = new Map<PersonId, number>();
+  const stripParents = new Map<PersonId, PersonId[]>();
+  const claimed = new Set<PersonId>();
+  const HALF_W = NODE_W / 2;
+  const PARTNER_PITCH = NODE_W + PARTNER_GAP;
+
+  /** Per-row extents of an ancestry, relative to one x, plus where its spine centers lie */
+  interface Contour {
+    rows: Map<number, { l: number; r: number }>;
+    spineMin: number;
+    spineMax: number;
+  }
+
+  const emptyContour = (): Contour => ({ rows: new Map(), spineMin: Infinity, spineMax: -Infinity });
+
+  function addSpan(c: Contour, y: number, l: number, r: number): void {
+    const cur = c.rows.get(y);
+    c.rows.set(y, cur ? { l: Math.min(cur.l, l), r: Math.max(cur.r, r) } : { l, r });
+  }
+
+  function addContour(into: Contour, from: Contour, dx: number): void {
+    for (const [y, span] of from.rows) addSpan(into, y, span.l + dx, span.r + dx);
+    into.spineMin = Math.min(into.spineMin, from.spineMin + dx);
+    into.spineMax = Math.max(into.spineMax, from.spineMax + dx);
+  }
+
+  /** Smallest shift that keeps `right` a row gap clear of `left` on every shared row */
+  function rowClearance(left: Contour, right: Contour): number {
+    let need = -Infinity;
+    for (const [y, a] of left.rows) {
+      const b = right.rows.get(y);
+      if (b) need = Math.max(need, a.r + ROW_MIN_GAP - b.l);
     }
+    return need;
+  }
+
+  function maxRight(c: Contour): number {
+    let m = -Infinity;
+    for (const span of c.rows.values()) m = Math.max(m, span.r);
+    return m;
+  }
+
+  function minLeft(c: Contour): number {
+    let m = Infinity;
+    for (const span of c.rows.values()) m = Math.min(m, span.l);
+    return m;
+  }
+
+  /** Married-in spouses of a spine person, laid out beside them on the outward side */
+  function extraSpouses(personId: PersonId): PersonId[] {
+    const row = generations.get(personId);
+    return partnersOf(tree, personId).filter(
+      (p) => !onSpine(p) && generations.get(p) === row && parentsOf(tree, p).length === 0
+    );
+  }
+
+  /** A spine person's own row: the node, married-in spouses and sibling fan */
+  function ownRow(personId: PersonId, dir: Dir, dx: number, into: Contour): void {
+    const fan = extraSpouses(personId).length * PARTNER_PITCH + collateralSiblingsWidth(personId);
+    const l = -HALF_W - (dir === 'left' ? fan : 0);
+    const r = HALF_W + (dir === 'left' ? 0 : fan);
+    addSpan(into, rowOf(personId), l + dx, r + dx);
+    into.spineMin = Math.min(into.spineMin, dx);
+    into.spineMax = Math.max(into.spineMax, dx);
   }
 
   /**
-   * Re-seat spine ancestors generation by generation, bottom-up. Each parent
-   * unit targets its child's column (outward for side branches); units on a
-   * row are then spread left-to-right preserving order, so the husband's and
-   * wife's ancestor lines can never leapfrog each other.
+   * Bottom-up pass of the ancestor tree (Reingold–Tilford style). Parents sit centered
+   * above their child; where a father's and a mother's ancestries would collide, the
+   * two ancestries are pushed apart while the couple itself stays together. Returns the
+   * contour of the person's ancestry relative to their own center.
    */
-  /** Which slot the person holds inside their own spine couple. */
-  function slotSideOf(personId: PersonId): 'left' | 'right' | 'center' {
-    for (const ps of tree.partnerships) {
-      const other = ps.aId === personId ? ps.bId : ps.bId === personId ? ps.aId : null;
-      if (!other || !onSpine(other) || !tree.persons[other]) continue;
-      return coupleSlots(personId, other).left === personId ? 'left' : 'right';
+  function measureAncestry(personId: PersonId, dir: Dir): Contour {
+    stripDir.set(personId, dir);
+    hubOffset.set(personId, 0);
+    // Claim parents before recursing: a pedigree-collapse ancestor is laid out once.
+    const ps = orderedParents(tree, personId).filter((p) => onSpine(p) && !claimed.has(p));
+    for (const p of ps) claimed.add(p);
+    stripParents.set(personId, ps);
+    const out = emptyContour();
+
+    if (ps.length >= 2) {
+      const [f, m] = ps as [PersonId, PersonId];
+      const af = measureAncestry(f, 'left');
+      const am = measureAncestry(m, 'right');
+      const half = PARTNER_PITCH / 2;
+      // Fixed parts around the hub: the two parents' own rows.
+      const rowF = emptyContour();
+      ownRow(f, 'left', -half, rowF);
+      const rowM = emptyContour();
+      ownRow(m, 'right', half, rowM);
+      const ancF = emptyContour();
+      addContour(ancF, af, -half);
+      const ancM = emptyContour();
+      addContour(ancM, am, half);
+
+      // Shift s moves the father's ancestry left by s/2 and the mother's right by s/2.
+      let s = 0;
+      s = Math.max(s, rowClearance(ancF, ancM));
+      s = Math.max(s, 2 * rowClearance(ancF, rowM));
+      s = Math.max(s, 2 * rowClearance(rowF, ancM));
+      // Each partner's spine ancestors keep a strip of their own.
+      if (af.rows.size > 0 && am.rows.size > 0) s = Math.max(s, ancF.spineMax - ancM.spineMin + NODE_W);
+      if (dir === 'center') {
+        // Proband's parents split the plane: each family stays on its own side of the hub.
+        s = Math.max(s, 2 * (maxRight(ancF) + ROW_MIN_GAP / 2), 2 * (ROW_MIN_GAP / 2 - minLeft(ancM)));
+        s = Math.max(s, 2 * (ancF.spineMax + half), 2 * (half - ancM.spineMin));
+      }
+      if (af.rows.size > 0) hubOffset.set(f, hubOffset.get(f)! - s / 2);
+      if (am.rows.size > 0) hubOffset.set(m, hubOffset.get(m)! + s / 2);
+
+      addContour(out, rowF, 0);
+      addContour(out, rowM, 0);
+      addContour(out, ancF, af.rows.size > 0 ? -s / 2 : 0);
+      addContour(out, ancM, am.rows.size > 0 ? s / 2 : 0);
+    } else if (ps.length === 1) {
+      const p = ps[0]!;
+      const pdir: Dir = dir === 'center' ? 'right' : dir;
+      const ap = measureAncestry(p, pdir);
+      ownRow(p, pdir, 0, out);
+      addContour(out, ap, 0);
     }
-    return 'center';
+    return out;
   }
 
-  function realignSpineRows(): void {
-    const midlineX = nodeCenterX(proband);
-    let level: PersonId[] = [proband];
-    const seenUnits = new Set<string>();
-
-    while (level.length > 0) {
-      type SpineUnit = {
-        members: PersonId[];
-        desired: number;
-        width: number;
-        /** Reserved space beside the unit for each partner's sibling fan. */
-        leftPad: number;
-        rightPad: number;
-        y: number;
-      };
-      const units: SpineUnit[] = [];
-      const nextLevel: PersonId[] = [];
-
-      for (const child of [...level].sort((a, b) => nodeCenterX(a) - nodeCenterX(b))) {
-        const ps = orderedParents(tree, child).filter((p) => onSpine(p));
-        if (ps.length === 0) continue;
-        const key = [...ps].sort().join('|');
-        if (seenUnits.has(key)) continue;
-        seenUnits.add(key);
-
-        const childCx = nodeCenterX(child);
-        // Parents extend away from the child's spouse (per couple slot), which
-        // nests each partner's ancestor strip on their own side.
-        const dir = slotSideOf(child);
-        const y = genY(generations.get(ps[0]!) ?? 0);
-        if (ps.length === 2) {
-          const { left, right } = coupleSlots(ps[0]!, ps[1]!);
-          const desired = dir === 'center' ? childCx : outwardCoupleCenter(childCx, dir);
-          units.push({
-            members: [left, right],
-            desired,
-            width: SPINE_COUPLE_W,
-            leftPad: collateralSiblingsWidth(left),
-            rightPad: collateralSiblingsWidth(right),
-            y,
-          });
-        } else {
-          const pid = ps[0]!;
-          const desired = dir === 'center' ? childCx : outwardSingleCenter(childCx, dir);
-          const sibsW = collateralSiblingsWidth(pid);
-          const sibsGoLeft =
-            adjacentPartnerOf(pid) !== null || tree.persons[pid]?.gender !== 'female';
-          units.push({
-            members: [pid],
-            desired,
-            width: coupleWidth(pid),
-            leftPad: sibsGoLeft ? sibsW : 0,
-            rightPad: sibsGoLeft ? 0 : sibsW,
-            y,
-          });
-        }
-        nextLevel.push(...ps);
-      }
-
-      const byRow = new Map<number, SpineUnit[]>();
-      for (const u of units) {
-        const list = byRow.get(u.y) ?? [];
-        list.push(u);
-        byRow.set(u.y, list);
-      }
-      for (const rowUnits of byRow.values()) {
-        rowUnits.sort((a, b) => a.desired - b.desired);
-
-        const unitSide = (u: SpineUnit): BranchSide => {
-          const sides = new Set(u.members.map((m) => sideOf(m)));
-          if (sides.size === 1) return [...sides][0]!;
-          return 'center';
-        };
-        const lefts = rowUnits.filter((u) => unitSide(u) === 'left');
-        const centers = rowUnits.filter((u) => unitSide(u) === 'center');
-        const rights = rowUnits.filter((u) => unitSide(u) === 'right');
-
-        // Center units keep their column; each branch resolves collisions
-        // outward preserving order, never crossing the proband midline.
-        let leftBound = midlineX - ROW_MIN_GAP;
-        let rightBound = midlineX + ROW_MIN_GAP;
-        for (const u of centers) {
-          leftBound = Math.min(leftBound, u.desired - u.width / 2 - u.leftPad - ROW_MIN_GAP);
-          rightBound = Math.max(rightBound, u.desired + u.width / 2 + u.rightPad + ROW_MIN_GAP);
-        }
-        for (let i = lefts.length - 1; i >= 0; i--) {
-          const cur = lefts[i]!;
-          const maxCenter = leftBound - cur.width / 2 - cur.rightPad;
-          if (cur.desired > maxCenter) cur.desired = maxCenter;
-          leftBound = cur.desired - cur.width / 2 - cur.leftPad - ROW_MIN_GAP;
-        }
-        for (const cur of rights) {
-          const minCenter = rightBound + cur.width / 2 + cur.leftPad;
-          if (cur.desired < minCenter) cur.desired = minCenter;
-          rightBound = cur.desired + cur.width / 2 + cur.rightPad + ROW_MIN_GAP;
-        }
-
-        for (const u of rowUnits) {
-          if (u.members.length === 2) {
-            placeSpineCoupleAt(u.members[0]!, u.members[1]!, u.desired, u.y);
-          } else {
-            placeCouple(u.members[0]!, u.desired, u.y, true);
-          }
-        }
-      }
-
-      level = nextLevel;
+  /** Top-down pass: seat a spine person at `centerX`, then their parents above */
+  function placeStrip(personId: PersonId, centerX: number): void {
+    const y = rowOf(personId);
+    setPos(personId, centerX - HALF_W, y);
+    const outward = stripDir.get(personId) === 'left' ? -1 : 1;
+    let edge = centerX + outward * HALF_W;
+    for (const sp of extraSpouses(personId)) {
+      if (placed.has(sp)) continue;
+      const x = outward < 0 ? edge - PARTNER_PITCH : edge + PARTNER_GAP;
+      setPos(sp, x, y);
+      edge += outward * PARTNER_PITCH;
+    }
+    const ps = stripParents.get(personId) ?? [];
+    const hub = centerX + (hubOffset.get(personId) ?? 0);
+    if (ps.length >= 2) {
+      const [f, m] = ps as [PersonId, PersonId];
+      frozenCoupleSlots.set(f < m ? `${f}|${m}` : `${m}|${f}`, { left: f, right: m });
+      placeStrip(f, hub - PARTNER_PITCH / 2);
+      placeStrip(m, hub + PARTNER_PITCH / 2);
+    } else if (ps.length === 1) {
+      placeStrip(ps[0]!, hub);
     }
   }
 
@@ -859,7 +871,7 @@ export function computeFamilyLayout(
     const ps = orderedParents(tree, personId).filter((p) => positions.has(p));
     if (ps.length === 0) return nodeCenterX(personId);
     let sum = 0;
-    for (const p of ps) sum += nodeCenterX(p);
+    for (const p of ps) sum += personCenterX(p);
     return sum / ps.length;
   }
 
@@ -867,7 +879,7 @@ export function computeFamilyLayout(
     const ps = orderedParents(tree, personId).filter((p) => onSpine(p) && positions.has(p));
     if (ps.length === 0) return null;
     if (ps.length === 1) return nodeCenterX(ps[0]!);
-    return (nodeCenterX(ps[0]!) + nodeCenterX(ps[1]!)) / 2;
+    return (personCenterX(ps[0]!) + personCenterX(ps[1]!)) / 2;
   }
 
   /**
@@ -906,15 +918,6 @@ export function computeFamilyLayout(
     return orderedParents(tree, personId).filter((p) => onSpine(p) && positions.has(p)).length;
   }
 
-  /** Hub midpoint only when each partner has a single spine parent (cross-family marriage). */
-  function coupleCenterFromParentHubs(a: PersonId, b: PersonId): number | null {
-    if (spineParentCount(a) !== 1 || spineParentCount(b) !== 1) return null;
-    const aPc = spineParentCenterX(a);
-    const bPc = spineParentCenterX(b);
-    if (aPc === null || bPc === null) return null;
-    return (aPc + bPc) / 2;
-  }
-
   function placeSpineCoupleAt(
     leftP: PersonId,
     rightP: PersonId,
@@ -939,135 +942,32 @@ export function computeFamilyLayout(
     registerRow(y, left, right);
   }
 
-  /** Siblings fan out away from the spouse: father’s kin left, mother’s kin right. */
-  function siblingPlacementSide(anchorId: PersonId): 'left' | 'right' {
-    const pos = positions.get(anchorId);
-    if (!pos) return sideOf(anchorId) === 'right' ? 'right' : 'left';
-
-    const partner = adjacentPartnerOf(anchorId);
-    const partnerPos = partner ? positions.get(partner) : null;
-    if (partner && partnerPos && partnerPos.y === pos.y) {
-      return pos.x < partnerPos.x ? 'left' : 'right';
-    }
-
-    const gender = tree.persons[anchorId]?.gender;
-    if (gender === 'female') return 'right';
-    if (gender === 'male') return 'left';
-    return sideOf(anchorId) === 'right' ? 'right' : 'left';
-  }
-
-  /** Place collateral beside the spine, tracking free space per row. */
+  /**
+   * Siblings of each spine person fill the fan their strip reserved on its outward
+   * side; their descendants grow away from the midline on their branch's side.
+   */
   function layoutAllCollateral(): void {
-    const leftEdgeByY = new Map<number, number>();
-    const rightEdgeByY = new Map<number, number>();
-
-    const groups = new Map<string, PersonId[]>();
-    for (const anchorId of spine) {
+    const anchors = [...spine]
+      .filter((id) => positions.has(id))
+      .sort((a, b) => rowOf(a) - rowOf(b) || personCenterX(a) - personCenterX(b));
+    for (const anchorId of anchors) {
       const sibs = siblingsOf(tree, anchorId).filter((s) => !onSpine(s) && !placed.has(s));
-      if (sibs.length === 0 || !positions.has(anchorId)) continue;
-      const y = genY(generations.get(anchorId) ?? 0);
-      const placement = siblingPlacementSide(anchorId);
-      const key = `${y}|${placement}`;
-      const list = groups.get(key) ?? [];
-      list.push(anchorId);
-      groups.set(key, list);
-    }
-
-    const orderedKeys = [...groups.keys()].sort(
-      (a, b) => Number(a.split('|')[0]) - Number(b.split('|')[0])
-    );
-
-    for (const key of orderedKeys) {
-      const [yStr, placement] = key.split('|') as [string, 'left' | 'right'];
-      const y = Number(yStr);
-      const anchors = groups.get(key)!;
-      anchors.sort((a, b) =>
-        placement === 'left'
-          ? parentsCenterX(b) - parentsCenterX(a)
-          : parentsCenterX(a) - parentsCenterX(b)
-      );
-
-      for (const anchorId of anchors) {
-        const sibs = siblingsOf(tree, anchorId).filter((s) => !onSpine(s) && !placed.has(s));
-        if (sibs.length === 0) continue;
-
-        if (placement === 'left') {
-          const anchorLeft = nodeCenterX(anchorId) - coupleWidth(anchorId) / 2;
-          let cursor = Math.min(
-            leftEdgeByY.get(y) ?? Infinity,
-            anchorLeft - COLLATERAL_GAP
-          );
-          for (const s of [...sibs].reverse()) {
-            const cw = coupleWidth(s);
-            cursor -= cw;
-            placeCouple(s, cursor + cw / 2, y, false, 'left');
-            placeCollateralDescendants(s, nodeCenterX(s));
-            cursor -= COLLATERAL_SIB_GAP;
-          }
-          leftEdgeByY.set(y, cursor);
-        } else {
-          const anchorRight = nodeCenterX(anchorId) + coupleWidth(anchorId) / 2;
-          let cursor = Math.max(
-            rightEdgeByY.get(y) ?? -Infinity,
-            anchorRight + COLLATERAL_GAP
-          );
-          for (const s of sibs) {
-            const cw = coupleWidth(s);
-            placeCouple(s, cursor + cw / 2, y, false, 'right');
-            placeCollateralDescendants(s, nodeCenterX(s));
-            cursor += cw + COLLATERAL_SIB_GAP;
-          }
-          rightEdgeByY.set(y, cursor);
-        }
-      }
-    }
-
-    const probandSibs = siblingsOf(tree, proband).filter((s) => !placed.has(s));
-    if (probandSibs.length > 0) {
-      const y = genY(generations.get(proband) ?? 0);
-      const probandPos = positions.get(proband)!;
-      let cursor = rightEdgeByY.get(y) ?? probandPos.x + NODE_W + COLLATERAL_GAP;
-      for (const s of probandSibs) {
+      if (sibs.length === 0) continue;
+      const out: 'left' | 'right' = stripDir.get(anchorId) === 'left' ? 'left' : 'right';
+      const y = rowOf(anchorId);
+      const block = [anchorId, ...extraSpouses(anchorId)].filter((id) => positions.get(id)?.y === y);
+      let cursor =
+        out === 'left'
+          ? Math.min(...block.map((id) => positions.get(id)!.x)) - COLLATERAL_GAP
+          : Math.max(...block.map((id) => positions.get(id)!.x + nodeW(id))) + COLLATERAL_GAP;
+      for (const s of out === 'left' ? [...sibs].reverse() : sibs) {
         const cw = coupleWidth(s);
-        placeCouple(s, cursor + cw / 2, y, false, 'right');
+        const cx = out === 'left' ? cursor - cw / 2 : cursor + cw / 2;
+        // The strip reserved this slot, so take it as is; the overlap pass settles rare clashes.
+        placeCouple(s, cx, rowOf(s), rowOf(s) === y, out);
         placeCollateralDescendants(s, nodeCenterX(s));
-        cursor += cw + COLLATERAL_SIB_GAP;
+        cursor = out === 'left' ? cursor - cw - COLLATERAL_SIB_GAP : cursor + cw + COLLATERAL_SIB_GAP;
       }
-      rightEdgeByY.set(y, cursor);
-    }
-  }
-
-  /** Re-seat spine couples under their own parents' columns. */
-  function alignSpineCouplesToParents(): void {
-    const seen = new Set<string>();
-    for (const id of spine) {
-      const partner = adjacentPartnerOf(id);
-      if (!partner || !onSpine(partner) || !positions.has(partner)) continue;
-      const key = [id, partner].sort().join('|');
-      if (seen.has(key)) continue;
-      seen.add(key);
-
-      const { left, right } = coupleSlots(id, partner);
-      const cx = coupleCenterFromParentHubs(left, right);
-      if (cx === null) continue;
-
-      const y = positions.get(left)!.y;
-      placeSpineCoupleAt(left, right, cx, y);
-    }
-  }
-
-  /** Move spine children with two parents under their couple hub (not single-parent spouses). */
-  function alignAllSpineChildren(): void {
-    for (const id of spine) {
-      // Members of a same-row spine couple are positioned as a pair by the
-      // couple passes; aligning them individually would tear the pair apart.
-      const pos = positions.get(id);
-      const spinePartner = partnersOf(tree, id).find(
-        (p) => onSpine(p) && positions.get(p)?.y === pos?.y
-      );
-      if (spinePartner) continue;
-      const ps = orderedParents(tree, id).filter((p) => onSpine(p));
-      if (ps.length >= 2) alignSpineToParents(id);
     }
   }
 
@@ -1105,6 +1005,24 @@ export function computeFamilyLayout(
       const posA = positions.get(a)!;
       const posB = positions.get(b)!;
       if (posA.y !== posB.y) continue;
+
+      // Spine people stay in their strips: a spouse from elsewhere comes to them.
+      if (onSpine(a) !== onSpine(b)) {
+        const anchor = onSpine(a) ? a : b;
+        const other = anchor === a ? b : a;
+        const anchorPos = positions.get(anchor)!;
+        const otherPos = positions.get(other)!;
+        if (otherPos.y !== anchorPos.y) continue;
+        const step = stripDir.get(anchor) === 'left' ? -PARTNER_PITCH : PARTNER_PITCH;
+        // The first free partner slot on the outward side; earlier spouses keep theirs.
+        const taken = (x: number) =>
+          ids.some((id) => id !== other && positions.get(id)?.y === anchorPos.y && Math.abs(positions.get(id)!.x - x) < NODE_W);
+        let x = anchorPos.x + step;
+        while (taken(x) && x !== otherPos.x) x += step;
+        otherPos.x = x;
+        continue;
+      }
+      if (onSpine(a) && onSpine(b) && !frozenCoupleSlots.has(a < b ? `${a}|${b}` : `${b}|${a}`)) continue;
 
       const { left, right } = coupleSlots(a, b);
       const leftPos = positions.get(left)!;
@@ -1154,6 +1072,8 @@ export function computeFamilyLayout(
       };
       for (const ps of tree.partnerships) {
         if (!onRow.has(ps.aId) || !onRow.has(ps.bId)) continue;
+        // A spouse from outside the spine stays movable, or a clash beside it could never resolve.
+        if (onSpine(ps.aId) !== onSpine(ps.bId)) continue;
         leader.set(find(ps.aId), find(ps.bId));
       }
 
@@ -1168,7 +1088,7 @@ export function computeFamilyLayout(
       const blocks = [...groups.values()].map((members) => {
         // Re-pack marriage chains (e.g. one person with two spouses) tightly:
         // members keep their order but sit exactly PARTNER_GAP apart.
-        if (members.length > 2) {
+        if (members.length > 2 && !members.some((id) => onSpine(id))) {
           members.sort((a, b) => positions.get(a)!.x - positions.get(b)!.x);
           let total = -PARTNER_GAP;
           for (const id of members) total += nodeW(id) + PARTNER_GAP;
@@ -1191,10 +1111,13 @@ export function computeFamilyLayout(
         }
         return { members, left, right };
       });
+      // Spine blocks are already seated in their strips; everything else moves away from them.
+      const isSpine = (b: { members: PersonId[] }) => b.members.some((id) => onSpine(id));
       blocks.sort(
         (a, b) =>
+          Number(isSpine(b)) - Number(isSpine(a)) ||
           Math.abs((a.left + a.right) / 2 - midline) -
-          Math.abs((b.left + b.right) / 2 - midline)
+            Math.abs((b.left + b.right) / 2 - midline)
       );
 
       const fixed: Array<{ left: number; right: number }> = [];
@@ -1204,9 +1127,16 @@ export function computeFamilyLayout(
       for (const block of blocks) {
         let left = block.left;
         let right = block.right;
-        const dir = (left + right) / 2 < midline ? -1 : 1;
+        const sides = new Set(block.members.map((id) => sideOf(id)));
+        const dir = sides.has('left')
+          ? -1
+          : sides.has('right')
+            ? 1
+            : (left + right) / 2 < midline
+              ? -1
+              : 1;
         let guard = 0;
-        let hit = collidesWith(left, right);
+        let hit = isSpine(block) ? undefined : collidesWith(left, right);
         while (hit && guard++ < 128) {
           const dx =
             dir < 0 ? hit.left - ROW_MIN_GAP - right : hit.right + ROW_MIN_GAP - left;
@@ -1225,24 +1155,22 @@ export function computeFamilyLayout(
     }
   }
 
-  /** Move spine child (and descendants) to sit under their parent couple. */
-  function alignSpineToParents(childId: PersonId): void {
-    if (!onSpine(childId) || !positions.has(childId)) return;
-    const ps = orderedParents(tree, childId).filter((p) => onSpine(p));
-    if (ps.length === 0) return;
-    const targetCx =
-      ps.length >= 2
-        ? (nodeCenterX(ps[0]!) + nodeCenterX(ps[1]!)) / 2
-        : nodeCenterX(ps[0]!);
-    const dx = targetCx - nodeCenterX(childId);
-    if (Math.abs(dx) > 1) shiftColumn(childId, dx);
+  function intermarriedSiblings(): Array<[PersonId, PersonId]> {
+    const out: Array<[PersonId, PersonId]> = [];
+    for (const { left, right } of frozenCoupleSlots.values()) {
+      const leftKin = new Set(siblingsOf(tree, left));
+      const rightKin = new Set(siblingsOf(tree, right));
+      for (const ps of tree.partnerships) {
+        if (leftKin.has(ps.aId) && rightKin.has(ps.bId)) out.push([ps.aId, ps.bId]);
+        else if (leftKin.has(ps.bId) && rightKin.has(ps.aId)) out.push([ps.bId, ps.aId]);
+      }
+    }
+    return out;
   }
 
-  layoutSpineUp(proband, 0);
-  if (!placed.has(proband)) {
-    placeCouple(proband, 0, genY(generations.get(proband) ?? 0), true);
-  }
-  realignSpineRows();
+  claimed.add(proband);
+  measureAncestry(proband, 'center');
+  placeStrip(proband, 0);
   seedRowOccFromPositions();
   layoutAllCollateral();
 
@@ -1261,8 +1189,6 @@ export function computeFamilyLayout(
   }
 
   seedRowOccFromPositions();
-  alignSpineCouplesToParents();
-  alignAllSpineChildren();
   ensureCouplesAdjacent();
   resolveRowOverlaps();
 
@@ -1281,7 +1207,7 @@ export function computeFamilyLayout(
     // Hub sits on the marriage bar — centered between parents, not at children centroid.
     let hubX: number;
     if (u.parents.length === 2) {
-      hubX = (nodeCenterX(u.parents[0]!) + nodeCenterX(u.parents[1]!)) / 2;
+      hubX = (personCenterX(u.parents[0]!) + personCenterX(u.parents[1]!)) / 2;
     } else if (u.parents.length === 1) {
       hubX = nodeCenterX(u.parents[0]!);
     } else if (spineChild) {
@@ -1330,5 +1256,13 @@ export function computeFamilyLayout(
     f.y -= minY;
   }
 
-  return { positions, families, generations, spine, proband, branchSide };
+  return {
+    positions,
+    families,
+    generations,
+    spine,
+    proband,
+    branchSide,
+    diagnostics: { sharedAncestry, crossGenerationMarriages, intermarriedSiblings: intermarriedSiblings() },
+  };
 }

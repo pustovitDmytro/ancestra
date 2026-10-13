@@ -10,7 +10,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:visual": "playwright test",
-    "test:visual:install": "playwright install chromium"
+    "test:visual:install": "playwright install chromium",
+    "layout:report": "vite-node scripts/layout-report.ts"
   },
   "dependencies": {
     "@xyflow/react": "^12.3.6",

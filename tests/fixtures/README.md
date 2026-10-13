@@ -10,4 +10,4 @@ All files come from [D-Jeffrey/gedcom-samples](https://github.com/D-Jeffrey/gedc
 | `english-tudor-royal-family.ged` | `tudor/EnglishTudorRoyalFamily.ged` | 347 | D Jeffrey | CC0-1.0 |
 | `washington-family.ged` | `washington/washington.ged` | 529 | not referenced | CC0-1.0 |
 
-Only `basic.ged` is held to the full layout invariants; the larger trees get smoke checks (positions for everyone, no overlaps) until the layout handles them.
+Every fixture is held to every layout invariant, except a rule its tree makes impossible (see `SKIPPED_RULES` in `tests/layout/layoutTree.spec.ts`). `npm run layout:report -- <file.ged>` lists each violation and each impossible case for a tree.
