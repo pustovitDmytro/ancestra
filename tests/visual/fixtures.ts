@@ -12,6 +12,10 @@ function listGed(dir: string): string[] {
     .sort();
 }
 
+export function isPublicFixture(file: string): boolean {
+  return existsSync(join(FIXTURE_DIR, file)) && !existsSync(join(GED_DIR, file));
+}
+
 /** GED filenames to render: public fixtures plus the private ged/ selection */
 export function listGedFixtures(): string[] {
   return [...new Set([...listGed(FIXTURE_DIR), ...listLocalGed()])];
