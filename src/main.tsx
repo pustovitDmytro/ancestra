@@ -6,9 +6,12 @@ import '@fontsource/montserrat/700.css';
 import { loadTree } from '@/db';
 import { ensureTreeEvents } from '@/lib/familyEvents';
 import { normalizeTree } from '@/lib/treeValidation';
+import { STAND } from '@/lib/stand';
 import { useTreeStore } from '@/store/treeStore';
 import App from './App';
 import './index.css';
+
+if (STAND) document.title = `[${STAND}] Ancestra`;
 
 async function bootstrap() {
   const store = useTreeStore.getState();
