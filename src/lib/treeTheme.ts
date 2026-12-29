@@ -12,6 +12,7 @@ export type TreeThemeTokens = {
   handleFill: string;
   avatarBg: string;
   badgeBg: string;
+  minimapMask: string;
 };
 
 const DARK: TreeThemeTokens = {
@@ -26,6 +27,7 @@ const DARK: TreeThemeTokens = {
   handleFill: '#121212',
   avatarBg: '#1a1a1a',
   badgeBg: '#121212',
+  minimapMask: 'rgba(18, 18, 18, 0.85)',
 };
 
 const LIGHT: TreeThemeTokens = {
@@ -41,6 +43,7 @@ const LIGHT: TreeThemeTokens = {
   handleFill: '#f0eeea',
   avatarBg: '#ffffff',
   badgeBg: '#f0eeea',
+  minimapMask: 'rgba(247, 246, 243, 0.88)',
 };
 
 export function treeThemeTokens(theme: TreeTheme): TreeThemeTokens {

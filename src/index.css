@@ -53,6 +53,16 @@ body {
   --tree-edge-spine: #e8c878;
   --tree-arrow: #c5a059;
   --tree-arrow-spine: #e8c878;
+  --tree-chrome-bg: rgba(26, 26, 26, 0.95);
+  --tree-chrome-surface: #1a1a1a;
+  --tree-chrome-surface-hover: #242424;
+  --tree-chrome-border: rgba(197, 160, 89, 0.4);
+  --tree-chrome-border-muted: rgba(197, 160, 89, 0.3);
+  --tree-chrome-divider: rgba(197, 160, 89, 0.22);
+  --tree-chrome-accent: #c5a059;
+  --tree-chrome-accent-strong: #d4b06f;
+  --tree-minimap-bg: rgba(26, 26, 26, 0.95);
+  --tree-minimap-mask: rgba(18, 18, 18, 0.85);
 }
 
 .family-tree-canvas[data-tree-theme='light'] {
@@ -65,6 +75,16 @@ body {
   --tree-edge-spine: #2a2318;
   --tree-arrow: #4a4236;
   --tree-arrow-spine: #2a2318;
+  --tree-chrome-bg: rgba(255, 255, 255, 0.96);
+  --tree-chrome-surface: #f7f6f3;
+  --tree-chrome-surface-hover: #ece9e3;
+  --tree-chrome-border: rgba(55, 48, 40, 0.35);
+  --tree-chrome-border-muted: rgba(55, 48, 40, 0.22);
+  --tree-chrome-divider: rgba(55, 48, 40, 0.16);
+  --tree-chrome-accent: #4a4236;
+  --tree-chrome-accent-strong: #2a2318;
+  --tree-minimap-bg: rgba(255, 255, 255, 0.92);
+  --tree-minimap-mask: rgba(247, 246, 243, 0.88);
 }
 
 .family-tree-person .tree-person-name {
@@ -173,19 +193,61 @@ body {
   fill: var(--tree-arrow-spine);
 }
 
+.family-tree-chrome-btn {
+  border: 1px solid var(--tree-chrome-border);
+  background: var(--tree-chrome-surface);
+  color: var(--tree-chrome-accent);
+  font-family: Montserrat, system-ui, sans-serif;
+  transition:
+    border-color 0.15s ease,
+    color 0.15s ease,
+    background-color 0.15s ease;
+}
+
+.family-tree-chrome-btn:hover {
+  border-color: var(--tree-chrome-accent);
+  color: var(--tree-chrome-accent-strong);
+  background: var(--tree-chrome-surface-hover);
+}
+
+.family-tree-chrome-banner {
+  border: 1px solid var(--tree-chrome-border);
+  background: var(--tree-chrome-bg);
+  color: var(--tree-chrome-accent);
+  font-family: Montserrat, system-ui, sans-serif;
+}
+
+.family-tree-chrome-banner strong,
+.family-tree-chrome-banner .tree-chrome-accent-strong {
+  color: var(--tree-chrome-accent-strong);
+}
+
+.family-tree-chrome-banner .tree-chrome-muted {
+  opacity: 0.75;
+}
+
+.family-tree-controls.react-flow__controls {
+  border-color: var(--tree-chrome-border-muted) !important;
+  background: var(--tree-chrome-bg) !important;
+}
+
 .family-tree-controls .react-flow__controls-button {
-  border-bottom: 1px solid rgba(197, 160, 89, 0.22);
-  background: #1a1a1a;
+  border-bottom: 1px solid var(--tree-chrome-divider);
+  background: var(--tree-chrome-surface);
 }
 
 .family-tree-controls .react-flow__controls-button:hover {
-  background: #242424;
+  background: var(--tree-chrome-surface-hover);
 }
 
 .family-tree-controls .react-flow__controls-button svg {
-  fill: #c5a059;
+  fill: var(--tree-chrome-accent);
 }
 
 .family-tree-controls .react-flow__controls-button:last-child {
   border-bottom: none;
+}
+
+.family-tree-canvas .react-flow__minimap {
+  background-color: var(--tree-minimap-bg) !important;
 }

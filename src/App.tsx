@@ -22,13 +22,13 @@ export default function App() {
   const selectPerson = useTreeStore((s) => s.selectPerson);
 
   usePersistence();
-  const [theme] = useTheme();
+  const [theme, setTheme] = useTheme();
 
   const empty = isTreeEmpty(tree);
 
   return (
     <AppShell>
-      <Header />
+      <Header theme={theme} setTheme={setTheme} />
       <PersistenceBanner />
       <ErrorBoundary>
         <Toolbar />

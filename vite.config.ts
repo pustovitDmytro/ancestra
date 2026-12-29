@@ -52,7 +52,7 @@ export default defineConfig(({ command }) => {
     },
     test: {
       include: ['tests/**/*.spec.ts'],
-      exclude: ['tests/visual/**', 'node_modules/**'],
+      exclude: ['tests/visual/**', 'tests/e2e/**', 'node_modules/**'],
     },
   };
 });

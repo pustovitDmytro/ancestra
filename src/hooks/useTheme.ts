@@ -1,4 +1,4 @@
-import { startTransition, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 
 const KEY = 'ancestra-theme';
 
@@ -22,7 +22,12 @@ export function useTheme(): [Theme, (t: Theme) => void] {
   }, [theme]);
 
   const setTheme = (t: Theme) => {
-    startTransition(() => setThemeState(t));
+    const root = document.documentElement;
+    root.classList.toggle('dark', t === 'dark');
+    root.dataset.treeTheme = t;
+    localStorage.setItem(KEY, t);
+    setThemeState(t);
   };
+
   return [theme, setTheme];
 }

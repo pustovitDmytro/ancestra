@@ -60,7 +60,7 @@ function FitPanel() {
       <button
         type="button"
         onClick={() => fitView({ padding: 0.2, duration: 320 })}
-        className="rounded-lg border border-[#C5A059]/40 bg-[#1a1a1a] px-3 py-2 font-['Montserrat',system-ui,sans-serif] text-xs font-medium text-[#C5A059] transition hover:border-[#C5A059]/70 hover:text-[#d4b06f]"
+        className="family-tree-chrome-btn rounded-lg px-3 py-2 text-xs font-medium"
       >
         Fit to screen
       </button>
@@ -415,15 +415,15 @@ export function FamilyTreeCanvas({
             <FitPanel />
             {focusedPerson ? (
               <Panel position="top-center" className="!m-2">
-                <div className="flex items-center gap-3 rounded-lg border border-[#C5A059]/40 bg-[#1a1a1a]/95 px-3 py-2 font-['Montserrat',system-ui,sans-serif] text-xs text-[#C5A059] shadow-lg backdrop-blur">
-                  <span className="opacity-70">Lineage of</span>
-                  <span className="font-semibold text-[#d4b06f]">
+                <div className="family-tree-chrome-banner flex items-center gap-3 rounded-lg px-3 py-2 text-xs shadow-lg backdrop-blur">
+                  <span className="tree-chrome-muted">Lineage of</span>
+                  <span className="tree-chrome-accent-strong font-semibold">
                     {personDisplayName(focusedPerson)}
                   </span>
                   <button
                     type="button"
                     onClick={clearFocus}
-                    className="rounded-md border border-[#C5A059]/40 px-2 py-1 font-medium text-[#C5A059] transition hover:border-[#C5A059]/70 hover:text-[#d4b06f]"
+                    className="family-tree-chrome-btn rounded-md px-2 py-1 text-xs font-medium"
                   >
                     Show full tree
                   </button>
@@ -437,17 +437,11 @@ export function FamilyTreeCanvas({
               color={themeTokens.dotGrid}
               style={{ backgroundColor: themeTokens.canvasBg }}
             />
-            <Controls className="family-tree-controls !m-2 !overflow-hidden !rounded-lg !border !border-[#C5A059]/30 !bg-[#1a1a1a]/95 !shadow-none" />
+            <Controls className="family-tree-controls !m-2 !overflow-hidden !rounded-lg !border !shadow-none" />
             <MiniMap
               className="!m-2 !overflow-hidden !rounded-lg !border"
-              style={{
-                borderColor: themeTokens.canvasBorder,
-                backgroundColor:
-                  treeTheme === 'light' ? 'rgba(255, 255, 255, 0.92)' : 'rgba(26, 26, 26, 0.95)',
-              }}
-              maskColor={
-                treeTheme === 'light' ? 'rgba(247, 246, 243, 0.88)' : 'rgba(18, 18, 18, 0.85)'
-              }
+              style={{ borderColor: themeTokens.canvasBorder }}
+              maskColor={themeTokens.minimapMask}
               nodeColor={(n) => (n.id.startsWith('fam-') ? 'transparent' : themeTokens.edgeSpine)}
               nodeStrokeWidth={2}
             />
