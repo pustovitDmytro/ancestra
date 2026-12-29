@@ -95,7 +95,9 @@ Renders the same pedigree view as the app (no minimap or zoom controls) and save
 npm run tree:export -- path/to/tree.ged -o tree.png
 npm run tree:export -- path/to/tree.ged --lineage --person I30 -o lineage.png
 npm run tree:export -- path/to/tree.ged --lineage --person @I30@ --scale 2 -o out.png
-npm run tree:export -- path/to/tree.ged --opaque -o dark-bg.png   # former dark canvas look
+npm run tree:export -- path/to/tree.ged --theme light -o print.png   # transparent, light palette (PDF)
+npm run tree:export -- path/to/tree.ged --theme light --opaque -o light-bg.png
+npm run tree:export -- path/to/tree.ged --opaque -o dark-bg.png      # dark solid canvas
 ```
 
 `--lineage` exports ancestors and descendants of the given GEDCOM individual id only. Unknown ids exit with code 3.

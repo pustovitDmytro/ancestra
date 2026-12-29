@@ -25,6 +25,7 @@ import {
   syncPedigreeGeometry,
 } from '@/lib/pedigreePaths';
 import { computeLineage, filterTreeToIds, personDisplayName } from '@/lib/treeOps';
+import { treeThemeFromDom, treeThemeTokens, type TreeTheme } from '@/lib/treeTheme';
 import { useTreeStore } from '@/store/treeStore';
 import { PersonNode, type PersonFlowNode, type PersonNodeData } from './PersonNode';
 import { PedigreeEdge } from './PedigreeEdge';
@@ -59,16 +60,13 @@ function FitPanel() {
       <button
         type="button"
         onClick={() => fitView({ padding: 0.2, duration: 320 })}
-        className="rounded-lg border border-[#C5A059]/40 bg-[#1a1a1a] px-3 py-2 font-['Montserrat',system-ui,sans-serif] text-xs font-medium text-[#C5A059] transition hover:border-[#C5A059]/70 hover:text-[#d4b06f]"
+        className="family-tree-chrome-btn rounded-lg px-3 py-2 text-xs font-medium"
       >
         Fit to screen
       </button>
     </Panel>
   );
 }
-
-const TREE_GOLD = '#C5A059';
-const SPINE_GOLD = '#E8C878';
 
 type TreeLayout = ReturnType<typeof computeFamilyLayout>;
 type NodeDataCache = Map<string, PersonNodeData>;
@@ -207,7 +205,6 @@ function buildGraph(
           ? 'family-edge family-edge-marriage family-edge-spine'
           : 'family-edge family-edge-marriage family-edge-collateral',
         style: {
-          stroke: spineEdge ? SPINE_GOLD : TREE_GOLD,
           strokeWidth: spineEdge ? 2.2 : 0.9,
           strokeDasharray: spineEdge ? undefined : '5 6',
           opacity: spineEdge ? 0.95 : 0.32,
@@ -239,7 +236,6 @@ function buildGraph(
           ? 'family-edge family-edge-marriage family-edge-spine'
           : 'family-edge family-edge-marriage family-edge-collateral',
         style: {
-          stroke: spineEdge ? SPINE_GOLD : TREE_GOLD,
           strokeWidth: spineEdge ? 2.2 : 0.9,
           strokeDasharray: spineEdge ? undefined : '5 6',
           opacity: spineEdge ? 0.95 : 0.32,
@@ -269,7 +265,6 @@ function buildGraph(
           ? 'family-edge family-edge-child family-edge-spine'
           : 'family-edge family-edge-child family-edge-collateral',
         style: {
-          stroke: spineEdge ? SPINE_GOLD : TREE_GOLD,
           strokeWidth: spineEdge ? 2.6 : 0.9,
           opacity: spineEdge ? 1 : 0.28,
         },
@@ -278,7 +273,6 @@ function buildGraph(
               type: MarkerType.ArrowClosed,
               width: 13,
               height: 13,
-              color: SPINE_GOLD,
             }
           : undefined,
         zIndex: spineEdge ? 2 : 0,
@@ -292,10 +286,14 @@ function buildGraph(
 export function FamilyTreeCanvas({
   screenshotMode = false,
   transparentBackground = false,
+  treeTheme: treeThemeProp,
 }: {
   screenshotMode?: boolean;
   transparentBackground?: boolean;
+  treeTheme?: TreeTheme;
 } = {}) {
+  const treeTheme = treeThemeProp ?? treeThemeFromDom();
+  const themeTokens = treeThemeTokens(treeTheme);
   const tree = useTreeStore((s) => s.tree);
   const selectedId = useTreeStore((s) => s.selectedId);
   const focusedId = useTreeStore((s) => s.focusedId);
@@ -374,12 +372,22 @@ export function FamilyTreeCanvas({
 
   const exportTransparent = screenshotMode && transparentBackground;
 
+  const canvasFrameClass = exportTransparent
+    ? 'family-tree-canvas h-full w-full overflow-hidden bg-transparent'
+    : 'family-tree-canvas h-full w-full overflow-hidden rounded-2xl border';
+
   return (
     <div
-      className={
+      data-tree-theme={treeTheme}
+      className={canvasFrameClass}
+      style={
         exportTransparent
-          ? 'family-tree-canvas h-full w-full overflow-hidden bg-transparent'
-          : 'family-tree-canvas h-full w-full overflow-hidden rounded-2xl border border-[#C5A059]/25 bg-[#121212] shadow-[inset_0_0_80px_rgba(0,0,0,0.45)]'
+          ? undefined
+          : {
+              backgroundColor: themeTokens.canvasBg,
+              borderColor: themeTokens.canvasBorder,
+              boxShadow: themeTokens.canvasInsetShadow,
+            }
       }
     >
       <ReactFlow
@@ -397,7 +405,8 @@ export function FamilyTreeCanvas({
         maxZoom={1.8}
         proOptions={{ hideAttribution: true }}
         fitView
-        className={exportTransparent ? '!bg-transparent' : '!bg-[#121212]'}
+        style={exportTransparent ? undefined : { backgroundColor: themeTokens.canvasBg }}
+        className={exportTransparent ? '!bg-transparent' : ''}
         defaultEdgeOptions={{ zIndex: 0 }}
       >
         <FitViewHelper count={fitKey} screenshotMode={screenshotMode} />
@@ -406,15 +415,15 @@ export function FamilyTreeCanvas({
             <FitPanel />
             {focusedPerson ? (
               <Panel position="top-center" className="!m-2">
-                <div className="flex items-center gap-3 rounded-lg border border-[#C5A059]/40 bg-[#1a1a1a]/95 px-3 py-2 font-['Montserrat',system-ui,sans-serif] text-xs text-[#C5A059] shadow-lg backdrop-blur">
-                  <span className="opacity-70">Lineage of</span>
-                  <span className="font-semibold text-[#d4b06f]">
+                <div className="family-tree-chrome-banner flex items-center gap-3 rounded-lg px-3 py-2 text-xs shadow-lg backdrop-blur">
+                  <span className="tree-chrome-muted">Lineage of</span>
+                  <span className="tree-chrome-accent-strong font-semibold">
                     {personDisplayName(focusedPerson)}
                   </span>
                   <button
                     type="button"
                     onClick={clearFocus}
-                    className="rounded-md border border-[#C5A059]/40 px-2 py-1 font-medium text-[#C5A059] transition hover:border-[#C5A059]/70 hover:text-[#d4b06f]"
+                    className="family-tree-chrome-btn rounded-md px-2 py-1 text-xs font-medium"
                   >
                     Show full tree
                   </button>
@@ -425,14 +434,15 @@ export function FamilyTreeCanvas({
               variant={BackgroundVariant.Dots}
               gap={26}
               size={1}
-              color="rgba(197, 160, 89, 0.11)"
-              className="!bg-[#121212]"
+              color={themeTokens.dotGrid}
+              style={{ backgroundColor: themeTokens.canvasBg }}
             />
-            <Controls className="family-tree-controls !m-2 !overflow-hidden !rounded-lg !border !border-[#C5A059]/30 !bg-[#1a1a1a]/95 !shadow-none" />
+            <Controls className="family-tree-controls !m-2 !overflow-hidden !rounded-lg !border !shadow-none" />
             <MiniMap
-              className="!m-2 !overflow-hidden !rounded-lg !border !border-[#C5A059]/30 !bg-[#1a1a1a]/95"
-              maskColor="rgba(18, 18, 18, 0.85)"
-              nodeColor={(n) => (n.id.startsWith('fam-') ? 'transparent' : '#C5A059')}
+              className="!m-2 !overflow-hidden !rounded-lg !border"
+              style={{ borderColor: themeTokens.canvasBorder }}
+              maskColor={themeTokens.minimapMask}
+              nodeColor={(n) => (n.id.startsWith('fam-') ? 'transparent' : themeTokens.edgeSpine)}
               nodeStrokeWidth={2}
             />
           </>
@@ -441,8 +451,8 @@ export function FamilyTreeCanvas({
             variant={BackgroundVariant.Dots}
             gap={26}
             size={1}
-            color="rgba(197, 160, 89, 0.11)"
-            className="!bg-[#121212]"
+            color={themeTokens.dotGrid}
+            style={{ backgroundColor: themeTokens.canvasBg }}
           />
         )}
       </ReactFlow>

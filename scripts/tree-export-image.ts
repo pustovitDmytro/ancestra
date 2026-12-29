@@ -11,6 +11,7 @@ import { chromium } from 'playwright';
 import { normalizeGedcomPersonId } from '@/lib/normalizeGedcomPersonId';
 import { resolveGedcomPersonId } from '@/lib/resolveGedcomPersonId';
 import { parseGedcom } from '@/services/gedcom';
+import type { TreeTheme } from '@/lib/treeTheme';
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -21,6 +22,7 @@ type Args = {
   person: string;
   scale: number;
   transparent: boolean;
+  theme: TreeTheme;
 };
 
 function usage(): never {
@@ -31,7 +33,8 @@ function usage(): never {
   --lineage        Export ancestors and descendants of --person only
   --person <id>    GEDCOM individual id (I30 or @I30@); required with --lineage
   --scale <n>      Device scale factor (default: 2)
-  --opaque         Dark app background (default: transparent PNG)`);
+  --theme light|dark   Graph palette (default: dark). Works with transparent and --opaque backgrounds.
+  --opaque         Solid canvas fill in the chosen theme (default: transparent PNG)`);
   process.exit(1);
 }
 
@@ -42,6 +45,7 @@ function parseArgs(argv: string[]): Args {
   let person = '';
   let scale = 2;
   let opaque = false;
+  let theme: TreeTheme = 'dark';
 
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
@@ -68,6 +72,15 @@ function parseArgs(argv: string[]): Args {
     }
     if (a === '--scale' && argv[i + 1]) {
       scale = Number(argv[++i]);
+      continue;
+    }
+    if (a === '--theme' && argv[i + 1]) {
+      const t = argv[++i]!;
+      if (t !== 'light' && t !== 'dark') {
+        console.error('--theme must be light or dark');
+        process.exit(1);
+      }
+      theme = t;
       continue;
     }
     if (a.startsWith('-')) usage();
@@ -103,6 +116,7 @@ function parseArgs(argv: string[]): Args {
     person,
     scale,
     transparent: !opaque,
+    theme,
   };
 }
 
@@ -141,7 +155,8 @@ function startVite(
   gedPath: string,
   mode: string,
   person: string,
-  transparent: boolean
+  transparent: boolean,
+  theme: TreeTheme
 ): ChildProcess {
   return spawn(
     process.platform === 'win32' ? 'npx.cmd' : 'npx',
@@ -163,6 +178,7 @@ function startVite(
         ANCESTRA_EXPORT_MODE: mode,
         ANCESTRA_EXPORT_PERSON: person,
         ANCESTRA_EXPORT_TRANSPARENT: transparent ? '1' : '0',
+        ANCESTRA_EXPORT_THEME: theme,
       },
       stdio: ['ignore', 'pipe', 'pipe'],
     }
@@ -194,13 +210,15 @@ async function main() {
   if (args.transparent) {
     harnessUrl.searchParams.set('transparent', '1');
   }
+  harnessUrl.searchParams.set('theme', args.theme);
 
   const vite = startVite(
     port,
     args.gedPath,
     args.lineage ? 'lineage' : 'full',
     args.lineage ? args.person : '',
-    args.transparent
+    args.transparent,
+    args.theme
   );
 
   let viteLog = '';

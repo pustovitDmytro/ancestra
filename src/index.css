@@ -42,33 +42,138 @@ body {
   @apply bg-accent/25;
 }
 
-/* React Flow — infographic tree (gold on charcoal) */
+/* Pedigree tree — theme tokens on canvas */
+.family-tree-canvas[data-tree-theme='dark'] {
+  --tree-ink: #ffffff;
+  --tree-handle-border: rgba(197, 160, 89, 0.8);
+  --tree-handle-fill: #121212;
+  --tree-avatar-bg: #1a1a1a;
+  --tree-badge-bg: #121212;
+  --tree-edge: #c5a059;
+  --tree-edge-spine: #e8c878;
+  --tree-arrow: #c5a059;
+  --tree-arrow-spine: #e8c878;
+  --tree-chrome-bg: rgba(26, 26, 26, 0.95);
+  --tree-chrome-surface: #1a1a1a;
+  --tree-chrome-surface-hover: #242424;
+  --tree-chrome-border: rgba(197, 160, 89, 0.4);
+  --tree-chrome-border-muted: rgba(197, 160, 89, 0.3);
+  --tree-chrome-divider: rgba(197, 160, 89, 0.22);
+  --tree-chrome-accent: #c5a059;
+  --tree-chrome-accent-strong: #d4b06f;
+  --tree-minimap-bg: rgba(26, 26, 26, 0.95);
+  --tree-minimap-mask: rgba(18, 18, 18, 0.85);
+}
+
+.family-tree-canvas[data-tree-theme='light'] {
+  --tree-ink: #1a1a1c;
+  --tree-handle-border: rgba(42, 35, 24, 0.65);
+  --tree-handle-fill: #f0eeea;
+  --tree-avatar-bg: #ffffff;
+  --tree-badge-bg: #f0eeea;
+  --tree-edge: #4a4236;
+  --tree-edge-spine: #2a2318;
+  --tree-arrow: #4a4236;
+  --tree-arrow-spine: #2a2318;
+  --tree-chrome-bg: rgba(255, 255, 255, 0.96);
+  --tree-chrome-surface: #f7f6f3;
+  --tree-chrome-surface-hover: #ece9e3;
+  --tree-chrome-border: rgba(55, 48, 40, 0.35);
+  --tree-chrome-border-muted: rgba(55, 48, 40, 0.22);
+  --tree-chrome-divider: rgba(55, 48, 40, 0.16);
+  --tree-chrome-accent: #4a4236;
+  --tree-chrome-accent-strong: #2a2318;
+  --tree-minimap-bg: rgba(255, 255, 255, 0.92);
+  --tree-minimap-mask: rgba(247, 246, 243, 0.88);
+}
+
+.family-tree-person .tree-person-name {
+  color: var(--tree-ink);
+}
+
+.family-tree-person .tree-person-handle {
+  border-color: var(--tree-handle-border) !important;
+  background: var(--tree-handle-fill) !important;
+}
+
+.family-tree-person .tree-person-avatar {
+  background: var(--tree-avatar-bg);
+}
+
+.family-tree-person .tree-person-badge {
+  background: var(--tree-badge-bg);
+}
+
 .family-tree-canvas .react-flow__edge-path {
   stroke-linecap: round;
   stroke-linejoin: round;
+}
+
+.family-tree-canvas .family-edge-marriage .react-flow__edge-path,
+.family-tree-canvas .family-edge-child .react-flow__edge-path {
+  stroke: var(--tree-edge);
+}
+
+.family-tree-canvas .family-edge-spine .react-flow__edge-path {
+  stroke: var(--tree-edge-spine);
 }
 
 .family-tree-canvas .family-edge-marriage .react-flow__edge-path {
   stroke-opacity: 0.65;
 }
 
-.family-tree-canvas .family-edge-spine .react-flow__edge-path {
+.family-tree-canvas[data-tree-theme='light'] .family-edge-collateral .react-flow__edge-path {
+  stroke-opacity: 0.52;
+}
+
+.family-tree-canvas[data-tree-theme='light']
+  .family-edge-marriage.family-edge-collateral
+  .react-flow__edge-path {
+  stroke-opacity: 0.58;
+}
+
+.family-tree-canvas[data-tree-theme='dark'] .family-edge-spine .react-flow__edge-path {
   stroke-opacity: 1;
   filter: drop-shadow(0 0 2px rgba(232, 200, 120, 0.45));
+}
+
+.family-tree-canvas[data-tree-theme='light'] .family-edge-spine .react-flow__edge-path {
+  stroke-opacity: 1;
+  filter: drop-shadow(0 0 1px rgba(90, 70, 30, 0.25));
 }
 
 .family-tree-canvas .family-edge-collateral .react-flow__edge-path {
   stroke-opacity: 0.3;
 }
 
-.family-tree-canvas .family-edge-child .react-flow__edge-path {
+.family-tree-canvas[data-tree-theme='dark'] .family-edge-child .react-flow__edge-path {
   stroke-opacity: 0.96;
   filter: drop-shadow(0 0 1px rgba(197, 160, 89, 0.28));
 }
 
-.family-tree-canvas .family-edge-child.family-edge-spine .react-flow__edge-path {
+.family-tree-canvas[data-tree-theme='light'] .family-edge-child .react-flow__edge-path {
+  stroke-opacity: 0.92;
+  filter: none;
+}
+
+.family-tree-canvas[data-tree-theme='light']
+  .family-edge-child.family-edge-collateral
+  .react-flow__edge-path {
+  stroke-opacity: 0.58;
+}
+
+.family-tree-canvas[data-tree-theme='dark']
+  .family-edge-child.family-edge-spine
+  .react-flow__edge-path {
   stroke-opacity: 1;
   filter: drop-shadow(0 0 2px rgba(232, 200, 120, 0.5));
+}
+
+.family-tree-canvas[data-tree-theme='light']
+  .family-edge-child.family-edge-spine
+  .react-flow__edge-path {
+  stroke-opacity: 1;
+  filter: drop-shadow(0 0 1px rgba(90, 70, 30, 0.35));
 }
 
 .family-tree-canvas .family-hub-node {
@@ -78,29 +183,71 @@ body {
 
 .family-tree-canvas .react-flow__arrowhead polyline,
 .family-tree-canvas .react-flow__arrowhead polygon {
-  stroke: #c5a059;
-  fill: #c5a059;
+  stroke: var(--tree-arrow);
+  fill: var(--tree-arrow);
 }
 
 .family-tree-canvas .family-edge-child.family-edge-spine .react-flow__arrowhead polyline,
 .family-tree-canvas .family-edge-child.family-edge-spine .react-flow__arrowhead polygon {
-  stroke: #e8c878;
-  fill: #e8c878;
+  stroke: var(--tree-arrow-spine);
+  fill: var(--tree-arrow-spine);
+}
+
+.family-tree-chrome-btn {
+  border: 1px solid var(--tree-chrome-border);
+  background: var(--tree-chrome-surface);
+  color: var(--tree-chrome-accent);
+  font-family: Montserrat, system-ui, sans-serif;
+  transition:
+    border-color 0.15s ease,
+    color 0.15s ease,
+    background-color 0.15s ease;
+}
+
+.family-tree-chrome-btn:hover {
+  border-color: var(--tree-chrome-accent);
+  color: var(--tree-chrome-accent-strong);
+  background: var(--tree-chrome-surface-hover);
+}
+
+.family-tree-chrome-banner {
+  border: 1px solid var(--tree-chrome-border);
+  background: var(--tree-chrome-bg);
+  color: var(--tree-chrome-accent);
+  font-family: Montserrat, system-ui, sans-serif;
+}
+
+.family-tree-chrome-banner strong,
+.family-tree-chrome-banner .tree-chrome-accent-strong {
+  color: var(--tree-chrome-accent-strong);
+}
+
+.family-tree-chrome-banner .tree-chrome-muted {
+  opacity: 0.75;
+}
+
+.family-tree-controls.react-flow__controls {
+  border-color: var(--tree-chrome-border-muted) !important;
+  background: var(--tree-chrome-bg) !important;
 }
 
 .family-tree-controls .react-flow__controls-button {
-  border-bottom: 1px solid rgba(197, 160, 89, 0.22);
-  background: #1a1a1a;
+  border-bottom: 1px solid var(--tree-chrome-divider);
+  background: var(--tree-chrome-surface);
 }
 
 .family-tree-controls .react-flow__controls-button:hover {
-  background: #242424;
+  background: var(--tree-chrome-surface-hover);
 }
 
 .family-tree-controls .react-flow__controls-button svg {
-  fill: #c5a059;
+  fill: var(--tree-chrome-accent);
 }
 
 .family-tree-controls .react-flow__controls-button:last-child {
   border-bottom: none;
+}
+
+.family-tree-canvas .react-flow__minimap {
+  background-color: var(--tree-minimap-bg) !important;
 }

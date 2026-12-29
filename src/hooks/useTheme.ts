@@ -17,9 +17,17 @@ export function useTheme(): [Theme, (t: Theme) => void] {
   useEffect(() => {
     const root = document.documentElement;
     root.classList.toggle('dark', theme === 'dark');
+    root.dataset.treeTheme = theme;
     localStorage.setItem(KEY, theme);
   }, [theme]);
 
-  const setTheme = (t: Theme) => setThemeState(t);
+  const setTheme = (t: Theme) => {
+    const root = document.documentElement;
+    root.classList.toggle('dark', t === 'dark');
+    root.dataset.treeTheme = t;
+    localStorage.setItem(KEY, t);
+    setThemeState(t);
+  };
+
   return [theme, setTheme];
 }

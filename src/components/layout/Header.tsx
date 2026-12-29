@@ -1,5 +1,5 @@
 import { AboutButton } from '@/components/layout/AboutButton';
-import { useTheme } from '@/hooks/useTheme';
+import type { Theme } from '@/hooks/useTheme';
 import { useTreeStore, type AppView } from '@/store/treeStore';
 
 const VIEWS: { id: AppView; label: string }[] = [
@@ -8,8 +8,7 @@ const VIEWS: { id: AppView; label: string }[] = [
   { id: 'events', label: 'Events' },
 ];
 
-export function Header() {
-  const [theme, setTheme] = useTheme();
+export function Header({ theme, setTheme }: { theme: Theme; setTheme: (theme: Theme) => void }) {
   const view = useTreeStore((s) => s.view);
   const setView = useTreeStore((s) => s.setView);
 
