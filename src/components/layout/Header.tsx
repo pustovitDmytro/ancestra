@@ -1,3 +1,4 @@
+import { AboutButton } from '@/components/layout/AboutButton';
 import { useTheme } from '@/hooks/useTheme';
 import { STAND } from '@/lib/stand';
 import { useTreeStore, type AppView } from '@/store/treeStore';
@@ -82,6 +83,7 @@ export function Header() {
               );
             })}
           </nav>
+          <AboutButton />
           <button
             type="button"
             onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}

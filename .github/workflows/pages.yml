@@ -36,6 +36,8 @@ jobs:
         run: npm run build
         env:
           VITE_STAND: ${{ github.ref_name != 'master' && github.ref_name || '' }}
+          VITE_BUILD_NUMBER: ci-${{ github.run_number }}
+          VITE_BUILD_COMMIT: ${{ github.sha }}
 
       - name: Publish to gh-pages
         uses: JamesIves/github-pages-deploy-action@v4

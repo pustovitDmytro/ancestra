@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import '@fontsource/montserrat/500.css';
 import '@fontsource/montserrat/600.css';
 import '@fontsource/montserrat/700.css';
+import { logBuildInfo } from '@/lib/buildInfo';
 import { loadTree } from '@/db';
 import { ensureTreeEvents } from '@/lib/familyEvents';
 import { normalizeTree } from '@/lib/treeValidation';
@@ -12,6 +13,8 @@ import App from './App';
 import './index.css';
 
 if (STAND) document.title = `[${STAND}] Ancestra`;
+
+logBuildInfo();
 
 async function bootstrap() {
   const store = useTreeStore.getState();
