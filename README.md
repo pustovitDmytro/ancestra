@@ -38,29 +38,55 @@ The built assets are static; there is no service worker, so the app needs the se
 
 ## Stack
 
-- React 18 + Vite + TypeScript  
-- Tailwind CSS  
-- Zustand (state + undo/redo)  
-- Dexie.js (IndexedDB)  
-- React Flow (`@xyflow/react`) for the graph  
+- React 18 + Vite 8 + TypeScript (Node.js 20.19+ or 22.12+)
+- Tailwind CSS
+- Zustand (state + undo/redo)
+- Dexie.js (IndexedDB)
+- React Flow (`@xyflow/react`) for the graph
 
 ## Data
 
-- **Autosave**: every change is debounced and written to IndexedDB.  
-- **Import**: GEDCOM (`.ged`) or JSON (same shape as **Export JSON**).  
-- **Export**: JSON (primary) or GEDCOM.  
+- **Autosave**: every change is debounced and written to IndexedDB, and flushed when the tab is hidden or closed. If saving fails (for example, storage is full) a banner says so — export JSON to keep your work.
+- **One writer**: a second tab with Ancestra opens read-only, so two tabs never overwrite each other.
+- **Photos** are downscaled to 512 px in the browser before they are stored.
+- **Import**: GEDCOM (`.ged`) or JSON (same shape as **Export JSON**). Importing over an existing tree asks first and can be undone; broken links in a JSON file are dropped.
+- **Export**: JSON (primary) or GEDCOM.
 - **Sample**: toolbar **Load sample** or empty-state **Load sample tree** — or use `public/sample-tree.json`.
 
 ## GEDCOM
 
-The parser supports a subset: individuals (`INDI`) with names, sex and life events (birth, death, burial, occupation, residence, `EVEN` and similar, with `DATE`, `PLAC` and `TYPE`), and families (`FAM`) with `HUSB`, `WIFE`, `CHIL` and family events such as marriage and divorce. Notes, sources, media and `CONC`/`CONT` continuations are ignored. Export writes people, families and all stored events.
+The parser supports a subset: individuals (`INDI`) with names (including a suffix such as `Jr`), sex, notes and life events (birth, death, burial, occupation, residence, `EVEN` and similar, with `DATE`, `PLAC` and `TYPE`), and families (`FAM`) with `HUSB`, `WIFE`, `CHIL` and family events such as marriage and divorce. `CONC`/`CONT` continuations and shared `NOTE` records are read; sources and media are ignored. Files are decoded by their `CHAR` header: UTF-8, UTF-16, ANSEL, windows-1251 and windows-1252. Export writes GEDCOM 5.5.1 in UTF-8 with people, families, notes and all stored events.
+
+## Lint and format
+
+```bash
+npm run lint           # ESLint
+npm run format         # Prettier, rewrites files
+npm run format:check   # Prettier, check only
+```
+
+CI (GitHub Actions) runs lint, format check, build and unit tests on every push to `master` and on pull requests.
 
 ## Tests
 
 ```bash
 npm test                      # vitest: GEDCOM round trip, date/event sync, layout invariants
 npm run test:visual:install   # once: Playwright Chromium
-npm run test:visual           # renders every fixture and saves screenshots to tmp/test_execution_results
+npm run test:visual           # renders every fixture, compares public ones with their baseline
+npx playwright test --update-snapshots   # accept an intended layout change
 ```
 
+Visual baselines live in `tests/visual/ged-trees.spec.ts-snapshots/` and are taken on macOS; screenshots of every tree, private ones included, also go to `tmp/test_execution_results`. Visual tests do not run in CI because the baselines depend on the platform.
+
 Fixtures in `tests/fixtures/` are public sample trees (see `tests/fixtures/README.md`). Put private trees in `ged/` — it is git-ignored, and when present the tests also run the full layout checks on those files.
+
+Every tree is held to the layout invariants (children below parents, partners side by side, each parent's family on its own side, the home person under their parents, no overlaps). A tree can make a rule impossible — for example when both parents descend from the same ancestors — and then the test skips that rule for that tree only. To see every violation and every such case:
+
+```bash
+npm run layout:report                        # all fixtures and ged/
+npm run layout:report -- path/to/tree.ged    # one file
+```
+
+## License
+
+[MIT](LICENSE)

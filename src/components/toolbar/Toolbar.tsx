@@ -2,13 +2,12 @@ import { useRef, type ChangeEvent } from 'react';
 import { exportGedcom, parseGedcom } from '@/services/gedcom';
 import { exportTreeJson, parseTreeJson } from '@/services/jsonExport';
 import { useCanRedo, useCanUndo, useTreeStore } from '@/store/treeStore';
-import {
-  computeLineage,
-  filterTreeToIds,
-  isTreeEmpty,
-  personDisplayName,
-} from '@/lib/treeOps';
+import { computeLineage, filterTreeToIds, isTreeEmpty, personDisplayName } from '@/lib/treeOps';
 import { sampleTree } from '@/data/sampleTree';
+import { downloadFile } from '@/lib/download';
+import type { TreeState } from '@/types';
+
+const REPLACE_PROMPT = 'Replace the current tree? You can undo this.';
 
 export function Toolbar() {
   const gedRef = useRef<HTMLInputElement>(null);
@@ -26,8 +25,7 @@ export function Toolbar() {
   const canUndo = useCanUndo();
   const canRedo = useCanRedo();
   const empty = isTreeEmpty(tree);
-  const focusedPerson =
-    focusedId && tree.persons[focusedId] ? tree.persons[focusedId] : null;
+  const focusedPerson = focusedId && tree.persons[focusedId] ? tree.persons[focusedId] : null;
 
   const slugify = (s: string) =>
     s
@@ -46,32 +44,25 @@ export function Toolbar() {
     }
   };
 
-  const download = (filename: string, mime: string, body: string) => {
-    const blob = new Blob([body], { type: mime });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    a.click();
-    URL.revokeObjectURL(url);
+  const download = downloadFile;
+
+  const replaceTree = (next: TreeState): boolean => {
+    if (!empty && !confirm(REPLACE_PROMPT)) return false;
+    importTree(next);
+    return true;
   };
 
   const onGedFile = (e: ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0];
+    e.target.value = '';
     if (!f) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      const text = typeof reader.result === 'string' ? reader.result : '';
-      try {
-        const parsed = parseGedcom(text);
-        importTree(parsed);
-      } catch (err) {
+    // Bytes, not text: the file's own CHAR header decides the encoding.
+    f.arrayBuffer()
+      .then((buf) => replaceTree(parseGedcom(buf)))
+      .catch((err) => {
         console.error(err);
         alert('Could not parse GEDCOM file.');
-      }
-    };
-    reader.readAsText(f);
-    e.target.value = '';
+      });
   };
 
   const onJsonFile = (e: ChangeEvent<HTMLInputElement>) => {
@@ -81,9 +72,12 @@ export function Toolbar() {
     reader.onload = () => {
       const text = typeof reader.result === 'string' ? reader.result : '';
       try {
-        const parsed = parseTreeJson(text);
-        importTree(parsed);
-      } catch {
+        const { tree: parsed, removed } = parseTreeJson(text);
+        if (replaceTree(parsed) && removed > 0) {
+          alert(`Imported. ${removed} broken links or records were skipped.`);
+        }
+      } catch (err) {
+        console.error(err);
         alert('Invalid JSON tree file.');
       }
     };
@@ -163,7 +157,13 @@ export function Toolbar() {
         >
           Import JSON
         </button>
-        <input ref={jsonRef} type="file" accept=".json,application/json" className="hidden" onChange={onJsonFile} />
+        <input
+          ref={jsonRef}
+          type="file"
+          accept=".json,application/json"
+          className="hidden"
+          onChange={onJsonFile}
+        />
 
         <button
           type="button"
@@ -189,7 +189,7 @@ export function Toolbar() {
 
         <button
           type="button"
-          onClick={() => importTree(structuredClone(sampleTree))}
+          onClick={() => replaceTree(structuredClone(sampleTree))}
           className="rounded-xl border border-dashed border-border px-3 py-2 text-sm text-ink-muted hover:border-accent/50 hover:text-ink transition"
         >
           Load sample

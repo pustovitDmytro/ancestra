@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { PersonPanel } from '@/components/person/PersonPanel';
 import {
   collectTimelineEvents,
@@ -35,16 +35,14 @@ export function FamilyEventsTimeline() {
     );
   }, [allEvents]);
 
-  useEffect(() => {
-    if (typeFilter !== 'all' && !availableTypes.includes(typeFilter)) {
-      setTypeFilter('all');
-    }
-  }, [typeFilter, availableTypes]);
+  // A filter for a type that no longer exists shows everything instead of nothing.
+  const activeFilter =
+    typeFilter !== 'all' && !availableTypes.includes(typeFilter) ? 'all' : typeFilter;
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return allEvents.filter((event) => {
-      if (!eventMatchesFilter(event, typeFilter)) return false;
+      if (!eventMatchesFilter(event, activeFilter)) return false;
       if (!q) return true;
       const haystack = [
         eventTypeLabel(event),
@@ -58,11 +56,11 @@ export function FamilyEventsTimeline() {
         .toLowerCase();
       return haystack.includes(q);
     });
-  }, [allEvents, typeFilter, query, tree.persons]);
+  }, [allEvents, activeFilter, query, tree.persons]);
 
   const groups = useMemo(() => groupEventsByYear(filtered), [filtered]);
 
-  const hasActiveFilters = typeFilter !== 'all' || query.trim() !== '';
+  const hasActiveFilters = activeFilter !== 'all' || query.trim() !== '';
 
   return (
     <div className="flex flex-1 flex-col lg:flex-row min-h-0">
@@ -93,8 +91,8 @@ export function FamilyEventsTimeline() {
 
           {needsReimport && (
             <p className="rounded-xl border border-accent/30 bg-accent/5 px-3 py-2 text-sm text-ink-muted">
-              Marriage, burial, and other GEDCOM events are missing from this tree.
-              Use <strong className="font-medium text-ink">Import GEDCOM</strong> in the toolbar to
+              Marriage, burial, and other GEDCOM events are missing from this tree. Use{' '}
+              <strong className="font-medium text-ink">Import GEDCOM</strong> in the toolbar to
               reload the full event history.
             </p>
           )}
@@ -113,7 +111,7 @@ export function FamilyEventsTimeline() {
             <label className="flex items-center gap-2 text-sm">
               <span className="text-xs font-medium text-ink-muted">Type</span>
               <select
-                value={typeFilter}
+                value={activeFilter}
                 onChange={(e) => setTypeFilter(e.target.value)}
                 className="rounded-xl border border-border bg-surface px-2.5 py-1.5 text-sm outline-none focus:ring-2 focus:ring-accent/30"
               >
@@ -241,9 +239,7 @@ function EventRow({
           )}
         </p>
 
-        {event.place && (
-          <p className="mt-1 text-xs text-ink-muted">{event.place}</p>
-        )}
+        {event.place && <p className="mt-1 text-xs text-ink-muted">{event.place}</p>}
         {event.description && event.type !== 'EVEN' && event.type !== 'OCCU' && (
           <p className="mt-1 text-xs text-ink-muted">{event.description}</p>
         )}
@@ -265,7 +261,9 @@ function PersonLinks({
     <span className="inline-flex flex-wrap items-center gap-1">
       {event.personIds.map((id, index) => {
         const person = persons[id];
-        const name = person ? `${person.firstName} ${person.lastName}`.trim() || 'Unnamed' : 'Unknown';
+        const name = person
+          ? `${person.firstName} ${person.lastName}`.trim() || 'Unnamed'
+          : 'Unknown';
         return (
           <span key={id}>
             {index > 0 && <span className="text-ink-muted"> · </span>}

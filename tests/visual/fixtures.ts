@@ -12,6 +12,10 @@ function listGed(dir: string): string[] {
     .sort();
 }
 
+export function isPublicFixture(file: string): boolean {
+  return existsSync(join(FIXTURE_DIR, file)) && !existsSync(join(GED_DIR, file));
+}
+
 /** GED filenames to render: public fixtures plus the private ged/ selection */
 export function listGedFixtures(): string[] {
   return [...new Set([...listGed(FIXTURE_DIR), ...listLocalGed()])];
@@ -21,8 +25,7 @@ export function listGedFixtures(): string[] {
 function listLocalGed(): string[] {
   if (existsSync(MANIFEST)) {
     const parsed = JSON.parse(readFileSync(MANIFEST, 'utf-8')) as
-      | string[]
-      | { fixtures?: string[] };
+      string[] | { fixtures?: string[] };
     const files = Array.isArray(parsed) ? parsed : parsed.fixtures;
     if (Array.isArray(files) && files.length > 0) {
       return files.filter((f) => f.endsWith('.ged')).sort();

@@ -1,5 +1,8 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import '@fontsource/montserrat/500.css';
+import '@fontsource/montserrat/600.css';
+import '@fontsource/montserrat/700.css';
 import { FamilyTreeCanvas } from '@/components/tree/FamilyTreeCanvas';
 import { parseGedcom } from '@/services/gedcom';
 import { useTreeStore } from '@/store/treeStore';

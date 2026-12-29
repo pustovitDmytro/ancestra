@@ -14,7 +14,8 @@ export function EmptyState() {
         </div>
         <h2 className="text-xl font-semibold text-ink tracking-tight">Start your family tree</h2>
         <p className="mt-2 text-sm text-ink-muted leading-relaxed">
-          Everything stays in your browser. Import a GEDCOM file or add people by hand — no account, no cloud.
+          Everything stays in your browser. Import a GEDCOM file or add people by hand — no account,
+          no cloud.
         </p>
         <div className="mt-8 flex flex-col sm:flex-row gap-3 justify-center">
           <button
@@ -36,7 +37,8 @@ export function EmptyState() {
           </button>
         </div>
         <p className="mt-6 text-xs text-ink-muted">
-          Tip: use <strong className="font-medium text-ink/80">Import GEDCOM</strong> in the toolbar for existing research.
+          Tip: use <strong className="font-medium text-ink/80">Import GEDCOM</strong> in the toolbar
+          for existing research.
         </p>
       </div>
     </div>

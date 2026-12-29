@@ -19,7 +19,10 @@ export function Silhouette({ gender, color, className, opacity = 0.45 }: Props) 
       <g fill="currentColor" opacity={opacity}>
         {gender === 'female' ? (
           <>
-            <path d="M26 40 Q26 14 50 14 Q74 14 74 40 L74 58 Q63 51 50 51 Q37 51 26 58 Z" opacity="0.55" />
+            <path
+              d="M26 40 Q26 14 50 14 Q74 14 74 40 L74 58 Q63 51 50 51 Q37 51 26 58 Z"
+              opacity="0.55"
+            />
             <circle cx="50" cy="36" r="13" />
             <path d="M6 100 Q6 60 50 58 Q94 60 94 100 Z" />
           </>

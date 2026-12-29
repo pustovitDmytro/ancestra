@@ -7,6 +7,8 @@ export interface Person {
   id: PersonId;
   firstName: string;
   lastName: string;
+  /** Name suffix such as Jr or III */
+  nameSuffix?: string;
   birthDate?: string;
   deathDate?: string;
   notes?: string;

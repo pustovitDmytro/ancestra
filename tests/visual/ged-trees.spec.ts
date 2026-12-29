@@ -1,7 +1,7 @@
 import { mkdirSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { expect, test } from '@playwright/test';
-import { GED_DIR_PATH, listGedFixtures, SCREENSHOT_DIR } from './fixtures';
+import { GED_DIR_PATH, isPublicFixture, listGedFixtures, SCREENSHOT_DIR } from './fixtures';
 
 const fixtures = listGedFixtures();
 
@@ -43,6 +43,15 @@ test.describe('GED tree render screenshots', () => {
         path: outPath,
         contentType: 'image/png',
       });
+
+      // Baselines only for public fixtures: private trees must never land in git.
+      if (isPublicFixture(gedFile)) {
+        await expect(page.locator('.family-tree-canvas')).toHaveScreenshot(`${slug}.png`, {
+          scale: 'css',
+          animations: 'disabled',
+          maxDiffPixelRatio: 0.01,
+        });
+      }
     });
   }
 });

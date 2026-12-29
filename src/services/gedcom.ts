@@ -6,6 +6,7 @@ import { createId } from '@/lib/id';
 import { isGedcomEventTag } from '@/lib/familyEvents';
 import type { FamilyEvent, Person, TreeState } from '@/types';
 import { emptyTree } from '@/types';
+import { decodeAnsel } from './ansel';
 
 interface GedLine {
   level: number;
@@ -21,33 +22,147 @@ type ParsedEvent = {
   description?: string;
 };
 
-/** GEDCOM: `0 @I1@ INDI` or `1 NAME John /Doe/` */
-function parseLine(raw: string): GedLine | null {
-  const line = raw.replace(/\r$/, '').trimEnd();
-  if (!line) return null;
-  const m = line.match(/^(\d+)\s+(.*)$/);
-  if (!m) return null;
-  const level = Number(m[1]);
-  let rest = m[2].trim();
-  let pointer: string | undefined;
-  if (rest.startsWith('@')) {
-    const end = rest.indexOf('@', 1);
-    if (end === -1) return null;
-    pointer = rest.slice(0, end + 1);
-    rest = rest.slice(end + 1).trim();
-  }
-  const sp = rest.search(/\s/);
-  const tag = sp === -1 ? rest : rest.slice(0, sp);
-  const value = sp === -1 ? '' : rest.slice(sp + 1).trim();
-  return { level, tag, value, pointer };
+/** A physical line split into its structure and the offset where the value starts */
+interface Token {
+  level: number;
+  tag: string;
+  pointer?: string;
+  valueStart: number;
 }
 
-function parseName(value: string): { first: string; last: string } {
-  const m = value.match(/^([^/]*)\s*\/([^/]*)\/\s*(.*)$/);
+/** GEDCOM: `0 @I1@ INDI` or `1 NAME John /Doe/`; the value keeps its spaces for CONC */
+function tokenize(line: string): Token | null {
+  const m = line.match(/^\s*(\d+)\s+(?:(@[^@]+@)\s+)?(\S+)/);
+  if (!m) return null;
+  const end = m[0].length;
+  return {
+    level: Number(m[1]),
+    pointer: m[2],
+    tag: m[3]!,
+    valueStart: line[end] === ' ' ? end + 1 : end,
+  };
+}
+
+const LINE_BREAK = /\r\n|\r|\n/;
+
+/** Join CONC/CONT onto the line they continue, then trim the whole value */
+function mergeLines<V>(
+  tokens: Array<{ token: Token; value: V }>,
+  concat: (a: V, b: V) => V,
+  newline: V,
+  finish: (v: V) => string
+): GedLine[] {
+  const merged: Array<{ token: Token; value: V }> = [];
+  for (const item of tokens) {
+    const { tag } = item.token;
+    const target = merged[merged.length - 1];
+    if ((tag === 'CONC' || tag === 'CONT') && target && target.token.level < item.token.level) {
+      target.value = concat(
+        tag === 'CONT' ? concat(target.value, newline) : target.value,
+        item.value
+      );
+      continue;
+    }
+    merged.push({ token: item.token, value: item.value });
+  }
+  return merged.map(({ token, value }) => ({
+    level: token.level,
+    tag: token.tag,
+    pointer: token.pointer,
+    value: finish(value).trim(),
+  }));
+}
+
+function linesFromText(text: string): GedLine[] {
+  const tokens: Array<{ token: Token; value: string }> = [];
+  for (const raw of text.replace(/^\uFEFF/, '').split(LINE_BREAK)) {
+    const token = tokenize(raw);
+    if (token) tokens.push({ token, value: raw.slice(token.valueStart) });
+  }
+  return mergeLines(
+    tokens,
+    (a, b) => a + b,
+    '\n',
+    (v) => v
+  );
+}
+
+function concatBytes(a: Uint8Array, b: Uint8Array): Uint8Array {
+  const out = new Uint8Array(a.length + b.length);
+  out.set(a);
+  out.set(b, a.length);
+  return out;
+}
+
+/** Pick a decoder from the header's CHAR (and its VERS, which some writers use for the code page) */
+function decoderFor(header: string, bytes: Uint8Array): (b: Uint8Array) => string {
+  const charMatch = header.match(/^\s*1\s+CHAR\s+(\S+)(?:[^\n\r]*[\r\n]+\s*2\s+VERS\s+(\S+))?/m);
+  const charset = charMatch?.[1]?.toUpperCase() ?? '';
+  const version = charMatch?.[2] ?? '';
+  const text = (label: string) => {
+    const d = new TextDecoder(label);
+    return (b: Uint8Array) => d.decode(b);
+  };
+  if (charset === 'ANSEL') return decodeAnsel;
+  if (charset === 'UNICODE') return text('utf-16le');
+  if (/1251/.test(charset) || (charset === 'ANSI' && /1251/.test(version)))
+    return text('windows-1251');
+  if (charset === 'ANSI' || /1252|LATIN/.test(charset)) return text('windows-1252');
+  if (charset === 'UTF-8' || charset === 'UTF8' || charset === 'ASCII') return text('utf-8');
+  if (charset) {
+    try {
+      return text(charset.toLowerCase());
+    } catch {
+      return text('utf-8');
+    }
+  }
+  try {
+    new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+    return text('utf-8');
+  } catch {
+    return text('windows-1252');
+  }
+}
+
+function linesFromBytes(bytes: Uint8Array): GedLine[] {
+  if (bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) {
+    return linesFromText(new TextDecoder('utf-8').decode(bytes.subarray(3)));
+  }
+  if (bytes[0] === 0xff && bytes[1] === 0xfe)
+    return linesFromText(new TextDecoder('utf-16le').decode(bytes));
+  if (bytes[0] === 0xfe && bytes[1] === 0xff)
+    return linesFromText(new TextDecoder('utf-16be').decode(bytes));
+
+  // latin1 maps every byte to one char, so string offsets are byte offsets.
+  const latin = new TextDecoder('latin1').decode(bytes);
+  const headerEnd = latin.search(/[\r\n]\s*0\s+(?!HEAD)/);
+  const decode = decoderFor(latin.slice(0, headerEnd === -1 ? 4096 : headerEnd), bytes);
+
+  // Join continuations as bytes: writers split multibyte characters across CONC lines.
+  const tokens: Array<{ token: Token; value: Uint8Array }> = [];
+  let offset = 0;
+  for (const raw of latin.split(/(\r\n|\r|\n)/)) {
+    if (!LINE_BREAK.test(raw)) {
+      const token = tokenize(raw);
+      if (token)
+        tokens.push({
+          token,
+          value: bytes.subarray(offset + token.valueStart, offset + raw.length),
+        });
+    }
+    offset += raw.length;
+  }
+  return mergeLines(tokens, concatBytes, new Uint8Array([0x0a]), decode);
+}
+
+function parseName(value: string): { first: string; last: string; suffix?: string } {
+  const m = value.match(/^([^/]*)\/([^/]*)\/?(.*)$/);
   if (m) {
+    const suffix = m[3]!.trim();
     return {
-      first: m[1].trim(),
-      last: (m[3]?.trim() || m[2].trim()) ?? '',
+      first: m[1]!.trim(),
+      last: m[2]!.trim(),
+      ...(suffix ? { suffix } : {}),
     };
   }
   const bits = value.trim().split(/\s+/);
@@ -61,8 +176,9 @@ type IndiBlock = {
   birth?: string;
   death?: string;
   sex?: string;
-  famc?: string;
+  famc: string[];
   fams: string[];
+  notes: string[];
   events: ParsedEvent[];
 };
 
@@ -80,9 +196,14 @@ function applyEventField(event: ParsedEvent, tag: string, value: string): void {
   else if (tag === 'TYPE') event.description = value;
 }
 
-function readBlocks(lines: GedLine[]): { indi: IndiBlock[]; fam: FamBlock[] } {
+function readBlocks(lines: GedLine[]): {
+  indi: IndiBlock[];
+  fam: FamBlock[];
+  notes: Map<string, string>;
+} {
   const indi: IndiBlock[] = [];
   const fam: FamBlock[] = [];
+  const notes = new Map<string, string>();
   let i = 0;
   while (i < lines.length) {
     const L = lines[i];
@@ -90,27 +211,31 @@ function readBlocks(lines: GedLine[]): { indi: IndiBlock[]; fam: FamBlock[] } {
       i++;
       continue;
     }
+    if (L.tag === 'NOTE' && L.pointer) {
+      notes.set(L.pointer, L.value);
+      i++;
+      continue;
+    }
     if (L.tag === 'INDI' && L.pointer) {
-      const block: IndiBlock = { xref: L.pointer, fams: [], events: [] };
+      const block: IndiBlock = { xref: L.pointer, famc: [], fams: [], notes: [], events: [] };
       i++;
       let pending: ParsedEvent | null = null;
       while (i < lines.length && lines[i].level > 0) {
         const ln = lines[i];
         if (ln.level === 1) {
-          if (ln.tag === 'NAME') block.name = ln.value;
+          pending = null;
+          if (ln.tag === 'NAME') block.name ??= ln.value;
           else if (ln.tag === 'SEX') block.sex = ln.value;
-          else if (ln.tag === 'FAMC' && ln.value.startsWith('@')) block.famc = ln.value;
+          else if (ln.tag === 'FAMC' && ln.value.startsWith('@')) block.famc.push(ln.value);
           else if (ln.tag === 'FAMS' && ln.value.startsWith('@')) block.fams.push(ln.value);
+          else if (ln.tag === 'NOTE' && ln.value) block.notes.push(ln.value);
           else if (isGedcomEventTag(ln.tag)) {
             const raw = ln.value?.trim();
             pending = {
               type: ln.tag,
-              description:
-                raw && raw !== 'Y' && raw !== 'N' ? raw : undefined,
+              description: raw && raw !== 'Y' && raw !== 'N' ? raw : undefined,
             };
             block.events.push(pending);
-          } else {
-            pending = null;
           }
         } else if (pending && ln.level === 2) {
           applyEventField(pending, ln.tag, ln.value);
@@ -138,8 +263,7 @@ function readBlocks(lines: GedLine[]): { indi: IndiBlock[]; fam: FamBlock[] } {
             const raw = ln.value?.trim();
             pending = {
               type: ln.tag,
-              description:
-                raw && raw !== 'Y' && raw !== 'N' ? raw : undefined,
+              description: raw && raw !== 'Y' && raw !== 'N' ? raw : undefined,
             };
             block.events.push(pending);
           } else {
@@ -155,21 +279,20 @@ function readBlocks(lines: GedLine[]): { indi: IndiBlock[]; fam: FamBlock[] } {
     }
     i++;
   }
-  return { indi, fam };
+  return { indi, fam, notes };
 }
 
 function xrefKey(x: string): string {
   return x.replace(/^@|@$/g, '');
 }
 
-export function parseGedcom(text: string): TreeState {
-  const rawLines = text.split(/\n/);
-  const lines: GedLine[] = [];
-  for (const r of rawLines) {
-    const p = parseLine(r);
-    if (p) lines.push(p);
-  }
-  const { indi, fam } = readBlocks(lines);
+/** Parse GEDCOM text, or raw file bytes so the header's CHAR decides the encoding */
+export function parseGedcom(input: string | Uint8Array | ArrayBuffer): TreeState {
+  const lines =
+    typeof input === 'string'
+      ? linesFromText(input)
+      : linesFromBytes(input instanceof Uint8Array ? input : new Uint8Array(input));
+  const { indi, fam, notes } = readBlocks(lines);
 
   const tree = emptyTree();
   const xrefToId = new Map<string, string>();
@@ -178,8 +301,14 @@ export function parseGedcom(text: string): TreeState {
     const k = xrefKey(ib.xref);
     const id = createId('p');
     xrefToId.set(k, id);
-    const { first, last } = ib.name ? parseName(ib.name) : { first: '', last: '' };
+    const { first, last, suffix } = ib.name
+      ? parseName(ib.name)
+      : { first: '', last: '', suffix: undefined };
     const sex = ib.sex?.trim().toUpperCase();
+    const noteText = ib.notes
+      .map((n) => (/^@[^@]+@$/.test(n) ? (notes.get(n) ?? '') : n))
+      .filter(Boolean)
+      .join('\n\n');
     const person: Person = {
       id,
       firstName: first,
@@ -187,10 +316,19 @@ export function parseGedcom(text: string): TreeState {
       birthDate: ib.birth,
       deathDate: ib.death,
       gender: sex === 'M' ? 'male' : sex === 'F' ? 'female' : undefined,
-      notes: `Imported from GEDCOM (${k})`,
     };
+    if (suffix) person.nameSuffix = suffix;
+    if (noteText) person.notes = noteText;
     tree.persons[id] = person;
   }
+
+  const linked = new Set<string>();
+  const linkParent = (parentId: string, childId: string) => {
+    const key = `${parentId}|${childId}`;
+    if (linked.has(key) || parentId === childId) return;
+    linked.add(key);
+    tree.parentChild.push({ id: createId('pc'), parentId, childId });
+  };
 
   for (const fb of fam) {
     const hk = fb.husband ? xrefKey(fb.husband) : '';
@@ -199,8 +337,7 @@ export function parseGedcom(text: string): TreeState {
     const wid = wk ? xrefToId.get(wk) : undefined;
     if (hid && wid) {
       const exists = tree.partnerships.some(
-        (p) =>
-          (p.aId === hid && p.bId === wid) || (p.aId === wid && p.bId === hid)
+        (p) => (p.aId === hid && p.bId === wid) || (p.aId === wid && p.bId === hid)
       );
       if (!exists) {
         tree.partnerships.push({ id: createId('ps'), aId: hid, bId: wid });
@@ -211,34 +348,21 @@ export function parseGedcom(text: string): TreeState {
       const cid = xrefToId.get(ck);
       if (!cid) continue;
       for (const pid of [hid, wid]) {
-        if (!pid) continue;
-        const exists = tree.parentChild.some(
-          (l) => l.parentId === pid && l.childId === cid
-        );
-        if (!exists) {
-          tree.parentChild.push({ id: createId('pc'), parentId: pid, childId: cid });
-        }
+        if (pid) linkParent(pid, cid);
       }
     }
   }
 
+  const famByXref = new Map(fam.map((f) => [xrefKey(f.xref), f]));
   for (const ib of indi) {
-    if (!ib.famc) continue;
-    const ck = xrefKey(ib.xref);
-    const cid = xrefToId.get(ck);
-    const fk = xrefKey(ib.famc);
-    const famBlock = fam.find((f) => xrefKey(f.xref) === fk);
-    if (!cid || !famBlock) continue;
-    for (const parentXref of [famBlock.husband, famBlock.wife]) {
-      if (!parentXref) continue;
-      const pk = xrefKey(parentXref);
-      const pid = xrefToId.get(pk);
-      if (!pid) continue;
-      const exists = tree.parentChild.some(
-        (l) => l.parentId === pid && l.childId === cid
-      );
-      if (!exists) {
-        tree.parentChild.push({ id: createId('pc'), parentId: pid, childId: cid });
+    const cid = xrefToId.get(xrefKey(ib.xref));
+    if (!cid) continue;
+    for (const famc of ib.famc) {
+      const famBlock = famByXref.get(xrefKey(famc));
+      if (!famBlock) continue;
+      for (const parentXref of [famBlock.husband, famBlock.wife]) {
+        const pid = parentXref ? xrefToId.get(xrefKey(parentXref)) : undefined;
+        if (pid) linkParent(pid, cid);
       }
     }
   }
@@ -315,6 +439,43 @@ function eventLines(event: FamilyEvent): string[] {
   return out;
 }
 
+/** GEDCOM lines stay under 255 characters; long text continues on CONC */
+const MAX_VALUE = 200;
+
+/** Cut a long line where neither side has a space at the cut: readers trim CONC values */
+function splitLong(text: string): string[] {
+  const parts: string[] = [];
+  let rest = text;
+  while (rest.length > MAX_VALUE) {
+    let cut = MAX_VALUE;
+    while (cut > 1 && (rest[cut - 1] === ' ' || rest[cut] === ' ')) cut--;
+    if (cut <= 1) cut = MAX_VALUE;
+    parts.push(rest.slice(0, cut));
+    rest = rest.slice(cut);
+  }
+  parts.push(rest);
+  return parts;
+}
+
+/** Multi-line text as `<level> <tag>` plus CONT for line breaks and CONC for long lines */
+function textLines(level: number, tag: string, text: string): string[] {
+  const out: string[] = [];
+  text.split(/\r\n|\r|\n/).forEach((line, i) => {
+    splitLong(line).forEach((part, j) => {
+      const head =
+        i === 0 && j === 0 ? `${level} ${tag}` : `${level + 1} ${j === 0 ? 'CONT' : 'CONC'}`;
+      out.push(part ? `${head} ${part}` : head);
+    });
+  });
+  return out;
+}
+
+function nameValue(p: Person): string {
+  const suffix = p.nameSuffix?.trim();
+  const base = `${p.firstName.trim()} /${p.lastName.trim()}/`.trim();
+  return suffix ? `${base} ${suffix}` : base;
+}
+
 /** Export TreeState to a basic, valid GEDCOM file */
 export function exportGedcom(tree: TreeState): string {
   gedcomSerial = 1;
@@ -327,17 +488,33 @@ export function exportGedcom(tree: TreeState): string {
   const famLines = new Map<string, string[]>();
   const famXrefByPair = new Map<string, string>();
   const soloFam = new Map<string, string>();
+  const famsOf = new Map<string, string[]>();
+  const famcOf = new Map<string, string[]>();
+  const addTo = (map: Map<string, string[]>, id: string, fx: string) =>
+    map.set(id, [...(map.get(id) ?? []), fx]);
 
-  const openFam = (lines: string[]): string => {
+  const openFam = (spouses: string[]): string => {
     const fx = nextFamXref();
+    const lines: string[] = [];
+    // HUSB/WIFE follow gender; a pair of the same or unknown gender keeps its order.
+    const [a, b] = spouses;
+    const aWife =
+      !!a && tree.persons[a]?.gender === 'female' && (!b || tree.persons[b]?.gender !== 'female');
+    const roles = b ? (aWife ? ['WIFE', 'HUSB'] : ['HUSB', 'WIFE']) : [aWife ? 'WIFE' : 'HUSB'];
+    const ordered = spouses
+      .map((id, i) => ({ id, role: roles[i]! }))
+      .sort((x, y) => x.role.localeCompare(y.role));
+    for (const { id, role } of ordered) {
+      lines.push(`1 ${role} ${idToXref.get(id)}`);
+      addTo(famsOf, id, fx);
+    }
     famLines.set(fx, lines);
     return fx;
   };
 
   for (const pr of tree.partnerships) {
-    const a = idToXref.get(pr.aId);
-    const b = idToXref.get(pr.bId);
-    const fx = openFam([...(a ? [`1 HUSB ${a}`] : []), ...(b ? [`1 WIFE ${b}`] : [])]);
+    if (!idToXref.has(pr.aId) || !idToXref.has(pr.bId)) continue;
+    const fx = openFam([pr.aId, pr.bId]);
     famXrefByPair.set(pairKey(pr.aId, pr.bId), fx);
   }
 
@@ -345,8 +522,7 @@ export function exportGedcom(tree: TreeState): string {
   const soloFamOf = (personId: string): string => {
     let fx = soloFam.get(personId);
     if (!fx) {
-      const role = tree.persons[personId]?.gender === 'female' ? 'WIFE' : 'HUSB';
-      fx = openFam([`1 ${role} ${idToXref.get(personId)}`]);
+      fx = openFam([personId]);
       soloFam.set(personId, fx);
     }
     return fx;
@@ -371,7 +547,10 @@ export function exportGedcom(tree: TreeState): string {
       }
     }
     for (const p of parents) if (!covered.has(p)) fams.add(soloFamOf(p));
-    for (const fx of fams) famLines.get(fx)!.push(`1 CHIL ${idToXref.get(childId)}`);
+    for (const fx of fams) {
+      famLines.get(fx)!.push(`1 CHIL ${idToXref.get(childId)}`);
+      addTo(famcOf, childId, fx);
+    }
   }
 
   const indiEvents = new Map<string, FamilyEvent[]>();
@@ -393,19 +572,21 @@ export function exportGedcom(tree: TreeState): string {
   const out: string[] = [
     '0 HEAD',
     '1 GEDC',
-    '2 VERS 5.5',
+    '2 VERS 5.5.1',
     '2 FORM LINEAGE-LINKED',
     '1 CHAR UTF-8',
     '1 SOUR ANCESTRA',
     '1 DEST ANY',
+    '1 SUBM @SUBM1@',
+    '0 @SUBM1@ SUBM',
+    '1 NAME Ancestra',
   ];
 
   for (const p of Object.values(tree.persons)) {
     const xr = idToXref.get(p.id);
     if (!xr) continue;
-    const name = `${p.firstName} /${p.lastName || 'Unknown'}/`.trim();
     out.push(`0 ${xr} INDI`);
-    out.push(`1 NAME ${name || '/Unknown/'}`);
+    out.push(`1 NAME ${nameValue(p)}`);
     if (p.gender === 'male') out.push('1 SEX M');
     else if (p.gender === 'female') out.push('1 SEX F');
     const events = indiEvents.get(p.id) ?? [];
@@ -418,9 +599,9 @@ export function exportGedcom(tree: TreeState): string {
       out.push(`2 DATE ${p.deathDate}`);
     }
     for (const event of events) out.push(...eventLines(event));
-    if (p.notes) {
-      out.push(`1 NOTE ${p.notes.replace(/\n/g, ' ').slice(0, 248)}`);
-    }
+    for (const fx of famcOf.get(p.id) ?? []) out.push(`1 FAMC ${fx}`);
+    for (const fx of famsOf.get(p.id) ?? []) out.push(`1 FAMS ${fx}`);
+    if (p.notes?.trim()) out.push(...textLines(1, 'NOTE', p.notes.trim()));
   }
 
   for (const [fx, lines] of famLines) {

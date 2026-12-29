@@ -1,4 +1,10 @@
-import { computeFamilyLayout, COLLATERAL_NODE_H, COLLATERAL_NODE_W, NODE_H, NODE_W } from '@/lib/layoutTree';
+import {
+  computeFamilyLayout,
+  COLLATERAL_NODE_H,
+  COLLATERAL_NODE_W,
+  NODE_H,
+  NODE_W,
+} from '@/lib/layoutTree';
 import type { TreeState } from '@/types';
 
 const PAD = 96;

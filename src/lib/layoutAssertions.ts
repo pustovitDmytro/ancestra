@@ -45,7 +45,11 @@ export function layoutNodeCenterX(layout: LayoutResult, personId: PersonId): num
   return pos.x + nodeW(personId, layout) / 2;
 }
 
-function coupleSlotsByPosition(layout: LayoutResult, a: PersonId, b: PersonId): { left: PersonId; right: PersonId } {
+function coupleSlotsByPosition(
+  layout: LayoutResult,
+  a: PersonId,
+  b: PersonId
+): { left: PersonId; right: PersonId } {
   const posA = layout.positions.get(a);
   const posB = layout.positions.get(b);
   if (!posA || !posB) return { left: a, right: b };
@@ -67,10 +71,27 @@ function childrenOfParents(tree: TreeState, parentIds: PersonId[]): PersonId[] {
   return out;
 }
 
+export const LAYOUT_RULES = [
+  'children-below-parents',
+  'married-adjacent',
+  'branch-separation',
+  'child-centered',
+  'no-overlap',
+] as const;
+
+export type LayoutRule = (typeof LAYOUT_RULES)[number];
+
 export type LayoutViolation =
   | { rule: 'children-below-parents'; parentId: PersonId; childId: PersonId; detail: string }
   | { rule: 'married-adjacent'; aId: PersonId; bId: PersonId; detail: string }
-  | { rule: 'branch-separation'; coupleA: PersonId; coupleB: PersonId; personId: PersonId; detail: string }
+  | {
+      rule: 'branch-separation';
+      coupleA: PersonId;
+      coupleB: PersonId;
+      personId: PersonId;
+      detail: string;
+    }
+  | { rule: 'child-centered'; childId: PersonId; detail: string }
   | { rule: 'no-overlap'; aId: PersonId; bId: PersonId; detail: string };
 
 export function collectLayoutViolations(tree: TreeState, layout: LayoutResult): LayoutViolation[] {
@@ -314,6 +335,26 @@ export function collectLayoutViolations(tree: TreeState, layout: LayoutResult): 
     checkSiblings(right, -1, rightCx);
   }
 
+  // The proband hangs straight under their parents' hub; side lines deliberately
+  // seat a child under the inner parent so the ancestry can grow outward.
+  const centerTolerance = 8;
+  if (probandParents.length === 2) {
+    const [pa, pb] = probandParents as [PersonId, PersonId];
+    const posA = layout.positions.get(pa);
+    const posB = layout.positions.get(pb);
+    const cx = layoutNodeCenterX(layout, layout.proband);
+    if (posA && posB && cx !== null && posA.y === posB.y) {
+      const hub = (layoutNodeCenterX(layout, pa)! + layoutNodeCenterX(layout, pb)!) / 2;
+      if (Math.abs(cx - hub) > centerTolerance) {
+        violations.push({
+          rule: 'child-centered',
+          childId: layout.proband,
+          detail: `center ${Math.round(cx)} is ${Math.round(cx - hub)}px off the parents' hub ${Math.round(hub)}`,
+        });
+      }
+    }
+  }
+
   // No two people on the same row may overlap horizontally.
   const byRow = new Map<number, PersonId[]>();
   for (const id of Object.keys(tree.persons)) {
@@ -361,6 +402,8 @@ export function formatLayoutViolation(v: LayoutViolation, tree: TreeState): stri
       return `[married-adjacent] ${name(v.aId)} + ${name(v.bId)}: ${v.detail}`;
     case 'branch-separation':
       return `[branch-separation] ${name(v.personId)} (${name(v.coupleA)} + ${name(v.coupleB)}): ${v.detail}`;
+    case 'child-centered':
+      return `[child-centered] ${name(v.childId)}: ${v.detail}`;
     case 'no-overlap':
       return `[no-overlap] ${name(v.aId)} overlaps ${name(v.bId)}: ${v.detail}`;
   }

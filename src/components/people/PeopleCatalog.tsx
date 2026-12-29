@@ -10,6 +10,7 @@ import {
   type PeopleSort,
   type PhotoFilter,
 } from '@/lib/personFilters';
+import { deceasedPersonIds } from '@/lib/treeStats';
 import { personDisplayName } from '@/lib/treeOps';
 import { useTreeStore } from '@/store/treeStore';
 import type { PersonId } from '@/types';
@@ -47,9 +48,10 @@ export function PeopleCatalog() {
   const [filters, setFilters] = useState(defaultPeopleFilters);
 
   const allPeople = useMemo(() => Object.values(tree.persons), [tree.persons]);
+  const deceased = useMemo(() => deceasedPersonIds(tree), [tree]);
   const filtered = useMemo(
-    () => filterAndSortPeople(allPeople, filters),
-    [allPeople, filters]
+    () => filterAndSortPeople(allPeople, filters, deceased),
+    [allPeople, filters, deceased]
   );
 
   const setQuery = (query: string) => setFilters((f) => ({ ...f, query }));

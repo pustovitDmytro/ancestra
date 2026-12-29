@@ -1,9 +1,42 @@
-import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { Silhouette } from '@/components/avatar/Silhouette';
 import { TreeStats } from '@/components/stats/TreeStats';
-import { personDisplayName } from '@/lib/treeOps';
+import { compressImage } from '@/lib/image';
+import { isAncestorOrSelf, personDisplayName } from '@/lib/treeOps';
 import { useTreeStore } from '@/store/treeStore';
-import type { Gender, PersonId } from '@/types';
+import type { Gender, Person, PersonId } from '@/types';
+
+const SAVE_DELAY_MS = 400;
+
+type TextField = 'firstName' | 'lastName' | 'nameSuffix' | 'birthDate' | 'deathDate' | 'notes';
+type Draft = Record<TextField, string>;
+
+const TEXT_FIELDS: TextField[] = [
+  'firstName',
+  'lastName',
+  'nameSuffix',
+  'birthDate',
+  'deathDate',
+  'notes',
+];
+
+function draftOf(p: Person): Draft {
+  return {
+    firstName: p.firstName,
+    lastName: p.lastName,
+    nameSuffix: p.nameSuffix ?? '',
+    birthDate: p.birthDate ?? '',
+    deathDate: p.deathDate ?? '',
+    notes: p.notes ?? '',
+  };
+}
+
+/** Store value for a field; `final` trims, live saves keep the space being typed */
+function fieldValue(field: TextField, raw: string, final: boolean): string | undefined {
+  const v = final ? raw.trim() : raw;
+  if (field === 'firstName' || field === 'lastName') return v;
+  return v.trim() ? v : undefined;
+}
 
 type Props = {
   personId: PersonId | null;
@@ -24,23 +57,7 @@ export function PersonPanel({ personId, onClose }: Props) {
 
   const person = personId ? tree.persons[personId] : null;
 
-  const [firstName, setFirst] = useState('');
-  const [lastName, setLast] = useState('');
-  const [birthDate, setBirth] = useState('');
-  const [deathDate, setDeath] = useState('');
-  const [notes, setNotes] = useState('');
-  const [gender, setGender] = useState<Gender | ''>('');
   const fileRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    if (!person) return;
-    setFirst(person.firstName);
-    setLast(person.lastName);
-    setBirth(person.birthDate ?? '');
-    setDeath(person.deathDate ?? '');
-    setNotes(person.notes ?? '');
-    setGender(person.gender ?? '');
-  }, [person]);
 
   const others = useMemo(
     () => Object.values(tree.persons).filter((p) => p.id !== personId),
@@ -56,8 +73,7 @@ export function PersonPanel({ personId, onClose }: Props) {
     [tree.parentChild, personId]
   );
   const partnerLinks = useMemo(
-    () =>
-      tree.partnerships.filter((p) => p.aId === personId || p.bId === personId),
+    () => tree.partnerships.filter((p) => p.aId === personId || p.bId === personId),
     [tree.partnerships, personId]
   );
 
@@ -66,38 +82,24 @@ export function PersonPanel({ personId, onClose }: Props) {
       <aside className="hidden lg:flex w-[340px] shrink-0 border-l border-border bg-surface flex-col">
         <TreeStats />
         <div className="flex flex-1 flex-col justify-center p-6 text-center">
-          <p className="text-sm text-ink-muted">Select a person on the tree to view and edit details.</p>
+          <p className="text-sm text-ink-muted">
+            Select a person on the tree to view and edit details.
+          </p>
         </div>
       </aside>
     );
   }
 
-  const saveFields = () => {
-    updatePerson(personId, {
-      firstName: firstName.trim(),
-      lastName: lastName.trim(),
-      birthDate: birthDate.trim() || undefined,
-      deathDate: deathDate.trim() || undefined,
-      notes: notes.trim() || undefined,
-      gender: gender || undefined,
-    });
-  };
-
-  const onGenderChange = (next: Gender | '') => {
-    setGender(next);
-    updatePerson(personId, { gender: next || undefined });
-  };
-
   const onPhoto = (e: ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0];
-    if (!f || !personId) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      const url = typeof reader.result === 'string' ? reader.result : undefined;
-      if (url) updatePerson(personId, { photoDataUrl: url });
-    };
-    reader.readAsDataURL(f);
     e.target.value = '';
+    if (!f || !personId) return;
+    compressImage(f)
+      .then((url) => updatePerson(personId, { photoDataUrl: url }))
+      .catch((err) => {
+        console.error(err);
+        alert('Could not use this image. Pick a JPEG, PNG, WebP or GIF under 20 MB.');
+      });
   };
 
   return (
@@ -105,7 +107,9 @@ export function PersonPanel({ personId, onClose }: Props) {
       <TreeStats />
       <div className="flex items-start justify-between gap-2 p-4 border-b border-border">
         <div>
-          <h2 className="text-lg font-semibold text-ink leading-tight">{personDisplayName(person)}</h2>
+          <h2 className="text-lg font-semibold text-ink leading-tight">
+            {personDisplayName(person)}
+          </h2>
           <p className="text-xs text-ink-muted mt-1">Edits save automatically</p>
         </div>
         <button
@@ -143,91 +147,22 @@ export function PersonPanel({ personId, onClose }: Props) {
                 Remove photo
               </button>
             )}
-            <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={onPhoto} />
+            <input
+              ref={fileRef}
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={onPhoto}
+            />
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-3">
-          <label className="block col-span-2 sm:col-span-1">
-            <span className="text-xs font-medium text-ink-muted">First name</span>
-            <input
-              value={firstName}
-              onChange={(e) => setFirst(e.target.value)}
-              onBlur={saveFields}
-              className="mt-1 w-full rounded-xl border border-border bg-surface-muted px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent/30"
-            />
-          </label>
-          <label className="block col-span-2 sm:col-span-1">
-            <span className="text-xs font-medium text-ink-muted">Last name</span>
-            <input
-              value={lastName}
-              onChange={(e) => setLast(e.target.value)}
-              onBlur={saveFields}
-              className="mt-1 w-full rounded-xl border border-border bg-surface-muted px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent/30"
-            />
-          </label>
-          <label className="block">
-            <span className="text-xs font-medium text-ink-muted">Birth</span>
-            <input
-              value={birthDate}
-              onChange={(e) => setBirth(e.target.value)}
-              onBlur={saveFields}
-              placeholder="e.g. 1924"
-              className="mt-1 w-full rounded-xl border border-border bg-surface-muted px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent/30"
-            />
-          </label>
-          <label className="block">
-            <span className="text-xs font-medium text-ink-muted">Death</span>
-            <input
-              value={deathDate}
-              onChange={(e) => setDeath(e.target.value)}
-              onBlur={saveFields}
-              placeholder="optional"
-              className="mt-1 w-full rounded-xl border border-border bg-surface-muted px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent/30"
-            />
-          </label>
-          <div className="col-span-2">
-            <span className="text-xs font-medium text-ink-muted">Gender</span>
-            <div className="mt-1 inline-flex rounded-xl border border-border bg-surface-muted p-0.5 text-sm">
-              {([
-                ['', 'Unknown'],
-                ['male', 'Male'],
-                ['female', 'Female'],
-              ] as Array<[Gender | '', string]>).map(([value, label]) => {
-                const active = gender === value;
-                return (
-                  <button
-                    key={value || 'unknown'}
-                    type="button"
-                    onClick={() => onGenderChange(value)}
-                    className={[
-                      'rounded-lg px-3 py-1.5 transition',
-                      active
-                        ? 'bg-surface text-ink shadow-sm'
-                        : 'text-ink-muted hover:text-ink',
-                    ].join(' ')}
-                  >
-                    {label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-
-        <label className="block">
-          <span className="text-xs font-medium text-ink-muted">Notes</span>
-          <textarea
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
-            onBlur={saveFields}
-            rows={4}
-            className="mt-1 w-full rounded-xl border border-border bg-surface-muted px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent/30 resize-y min-h-[96px]"
-          />
-        </label>
+        <PersonFields key={person.id} person={person} />
 
         <section>
-          <h3 className="text-xs font-semibold uppercase tracking-wide text-ink-muted mb-2">Parents</h3>
+          <h3 className="text-xs font-semibold uppercase tracking-wide text-ink-muted mb-2">
+            Parents
+          </h3>
           <ul className="space-y-2">
             {parentLinks.map((l) => {
               const p = tree.persons[l.parentId];
@@ -251,13 +186,15 @@ export function PersonPanel({ personId, onClose }: Props) {
           </ul>
           <AddRelation
             label="Add parent"
-            options={others}
+            options={others.filter((o) => !isAncestorOrSelf(tree, personId, o.id))}
             onPick={(id) => addParentChild(id, personId)}
           />
         </section>
 
         <section>
-          <h3 className="text-xs font-semibold uppercase tracking-wide text-ink-muted mb-2">Children</h3>
+          <h3 className="text-xs font-semibold uppercase tracking-wide text-ink-muted mb-2">
+            Children
+          </h3>
           <ul className="space-y-2">
             {childLinks.map((l) => {
               const c = tree.persons[l.childId];
@@ -281,13 +218,15 @@ export function PersonPanel({ personId, onClose }: Props) {
           </ul>
           <AddRelation
             label="Add child"
-            options={others}
+            options={others.filter((o) => !isAncestorOrSelf(tree, o.id, personId))}
             onPick={(id) => addParentChild(personId, id)}
           />
         </section>
 
         <section>
-          <h3 className="text-xs font-semibold uppercase tracking-wide text-ink-muted mb-2">Partners</h3>
+          <h3 className="text-xs font-semibold uppercase tracking-wide text-ink-muted mb-2">
+            Partners
+          </h3>
           <ul className="space-y-2">
             {partnerLinks.map((l) => {
               const oid = l.aId === personId ? l.bId : l.aId;
@@ -313,10 +252,7 @@ export function PersonPanel({ personId, onClose }: Props) {
           <AddRelation
             label="Link partner"
             options={others.filter(
-              (o) =>
-                !partnerLinks.some(
-                  (l) => l.aId === o.id || l.bId === o.id
-                )
+              (o) => !partnerLinks.some((l) => l.aId === o.id || l.bId === o.id)
             )}
             onPick={(id) => addPartnership(personId, id)}
           />
@@ -354,6 +290,136 @@ export function PersonPanel({ personId, onClose }: Props) {
         </button>
       </div>
     </aside>
+  );
+}
+
+/** Text fields edited in place: saved while typing, one undo step per editing burst */
+function PersonFields({ person }: { person: Person }) {
+  const updatePerson = useTreeStore((s) => s.updatePerson);
+  const [draft, setDraft] = useState(() => draftOf(person));
+  const [seen, setSeen] = useState(person);
+  const latest = useRef(draft);
+
+  // Undo or another edit changed the person: show it, unless it is our own save coming back.
+  if (person !== seen) {
+    setSeen(person);
+    const stored = draftOf(person);
+    const echo = TEXT_FIELDS.every((f) => (fieldValue(f, draft[f], false) ?? '') === stored[f]);
+    if (!echo) setDraft(stored);
+  }
+
+  const save = useCallback(
+    (values: Draft, final: boolean) => {
+      const patch: Partial<Person> = {};
+      for (const f of TEXT_FIELDS) {
+        (patch as Record<TextField, string | undefined>)[f] = fieldValue(f, values[f], final);
+      }
+      updatePerson(person.id, patch, { coalesce: `edit:${person.id}` });
+    },
+    [person.id, updatePerson]
+  );
+
+  useEffect(() => {
+    latest.current = draft;
+    const t = setTimeout(() => save(draft, false), SAVE_DELAY_MS);
+    return () => clearTimeout(t);
+  }, [draft, save]);
+
+  // Keep what was typed when the panel closes or switches to someone else.
+  useEffect(() => () => save(latest.current, true), [save]);
+
+  const field = (name: TextField) => ({
+    value: draft[name],
+    onChange: (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
+      setDraft((d) => ({ ...d, [name]: e.target.value })),
+    onBlur: () => {
+      const trimmed = { ...draft };
+      for (const f of TEXT_FIELDS) trimmed[f] = trimmed[f].trim();
+      setDraft(trimmed);
+      save(trimmed, true);
+    },
+  });
+
+  return (
+    <>
+      <div className="grid grid-cols-2 gap-3">
+        <label className="block col-span-2 sm:col-span-1">
+          <span className="text-xs font-medium text-ink-muted">First name</span>
+          <input
+            {...field('firstName')}
+            className="mt-1 w-full rounded-xl border border-border bg-surface-muted px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent/30"
+          />
+        </label>
+        <label className="block col-span-2 sm:col-span-1">
+          <span className="text-xs font-medium text-ink-muted">Last name</span>
+          <input
+            {...field('lastName')}
+            className="mt-1 w-full rounded-xl border border-border bg-surface-muted px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent/30"
+          />
+        </label>
+        <label className="block col-span-2 sm:col-span-1">
+          <span className="text-xs font-medium text-ink-muted">Suffix</span>
+          <input
+            {...field('nameSuffix')}
+            placeholder="e.g. Jr"
+            className="mt-1 w-full rounded-xl border border-border bg-surface-muted px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent/30"
+          />
+        </label>
+        <div className="hidden sm:block" />
+        <label className="block">
+          <span className="text-xs font-medium text-ink-muted">Birth</span>
+          <input
+            {...field('birthDate')}
+            placeholder="e.g. 1924"
+            className="mt-1 w-full rounded-xl border border-border bg-surface-muted px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent/30"
+          />
+        </label>
+        <label className="block">
+          <span className="text-xs font-medium text-ink-muted">Death</span>
+          <input
+            {...field('deathDate')}
+            placeholder="optional"
+            className="mt-1 w-full rounded-xl border border-border bg-surface-muted px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent/30"
+          />
+        </label>
+        <div className="col-span-2">
+          <span className="text-xs font-medium text-ink-muted">Gender</span>
+          <div className="mt-1 inline-flex rounded-xl border border-border bg-surface-muted p-0.5 text-sm">
+            {(
+              [
+                ['', 'Unknown'],
+                ['male', 'Male'],
+                ['female', 'Female'],
+              ] as Array<[Gender | '', string]>
+            ).map(([value, label]) => {
+              const active = (person.gender ?? '') === value;
+              return (
+                <button
+                  key={value || 'unknown'}
+                  type="button"
+                  onClick={() => updatePerson(person.id, { gender: value || undefined })}
+                  className={[
+                    'rounded-lg px-3 py-1.5 transition',
+                    active ? 'bg-surface text-ink shadow-sm' : 'text-ink-muted hover:text-ink',
+                  ].join(' ')}
+                >
+                  {label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+
+      <label className="block">
+        <span className="text-xs font-medium text-ink-muted">Notes</span>
+        <textarea
+          {...field('notes')}
+          rows={4}
+          className="mt-1 w-full rounded-xl border border-border bg-surface-muted px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent/30 resize-y min-h-[96px]"
+        />
+      </label>
+    </>
   );
 }
 

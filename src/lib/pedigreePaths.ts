@@ -96,12 +96,7 @@ export function syncPedigreeGeometry<
       .map((parentId) => {
         const pn = nodeMap.get(parentId);
         if (!pn) return null;
-        return personAnchor(
-          pn.position.x,
-          pn.position.y,
-          nodeOnSpine(pn),
-          'bottom'
-        );
+        return personAnchor(pn.position.x, pn.position.y, nodeOnSpine(pn), 'bottom');
       })
       .filter((p): p is Point => p !== null);
 
