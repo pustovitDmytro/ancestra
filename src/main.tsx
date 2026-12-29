@@ -7,12 +7,9 @@ import { logBuildInfo } from '@/lib/buildInfo';
 import { loadTree } from '@/db';
 import { ensureTreeEvents } from '@/lib/familyEvents';
 import { normalizeTree } from '@/lib/treeValidation';
-import { STAND } from '@/lib/stand';
 import { useTreeStore } from '@/store/treeStore';
 import App from './App';
 import './index.css';
-
-if (STAND) document.title = `[${STAND}] Ancestra`;
 
 logBuildInfo();
 
