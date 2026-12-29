@@ -15,6 +15,8 @@ export interface Person {
   gender?: Gender;
   /** Data URL of a locally stored photo */
   photoDataUrl?: string;
+  /** GEDCOM INDI xref (e.g. I30) when imported from a GED file */
+  gedcomXref?: string;
 }
 
 export interface ParentChildLink {

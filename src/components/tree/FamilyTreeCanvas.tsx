@@ -291,8 +291,10 @@ function buildGraph(
 
 export function FamilyTreeCanvas({
   screenshotMode = false,
+  transparentBackground = false,
 }: {
   screenshotMode?: boolean;
+  transparentBackground?: boolean;
 } = {}) {
   const tree = useTreeStore((s) => s.tree);
   const selectedId = useTreeStore((s) => s.selectedId);
@@ -370,8 +372,16 @@ export function FamilyTreeCanvas({
   const fitKey =
     Object.keys(visibleTree.persons).length + visibleTree.parentChild.length + (focusedId ? 1 : 0);
 
+  const exportTransparent = screenshotMode && transparentBackground;
+
   return (
-    <div className="family-tree-canvas h-full w-full overflow-hidden rounded-2xl border border-[#C5A059]/25 bg-[#121212] shadow-[inset_0_0_80px_rgba(0,0,0,0.45)]">
+    <div
+      className={
+        exportTransparent
+          ? 'family-tree-canvas h-full w-full overflow-hidden bg-transparent'
+          : 'family-tree-canvas h-full w-full overflow-hidden rounded-2xl border border-[#C5A059]/25 bg-[#121212] shadow-[inset_0_0_80px_rgba(0,0,0,0.45)]'
+      }
+    >
       <ReactFlow
         nodes={nodes}
         edges={edges}
@@ -387,42 +397,54 @@ export function FamilyTreeCanvas({
         maxZoom={1.8}
         proOptions={{ hideAttribution: true }}
         fitView
-        className="!bg-[#121212]"
+        className={exportTransparent ? '!bg-transparent' : '!bg-[#121212]'}
         defaultEdgeOptions={{ zIndex: 0 }}
       >
         <FitViewHelper count={fitKey} screenshotMode={screenshotMode} />
-        <FitPanel />
-        {focusedPerson ? (
-          <Panel position="top-center" className="!m-2">
-            <div className="flex items-center gap-3 rounded-lg border border-[#C5A059]/40 bg-[#1a1a1a]/95 px-3 py-2 font-['Montserrat',system-ui,sans-serif] text-xs text-[#C5A059] shadow-lg backdrop-blur">
-              <span className="opacity-70">Lineage of</span>
-              <span className="font-semibold text-[#d4b06f]">
-                {personDisplayName(focusedPerson)}
-              </span>
-              <button
-                type="button"
-                onClick={clearFocus}
-                className="rounded-md border border-[#C5A059]/40 px-2 py-1 font-medium text-[#C5A059] transition hover:border-[#C5A059]/70 hover:text-[#d4b06f]"
-              >
-                Show full tree
-              </button>
-            </div>
-          </Panel>
-        ) : null}
-        <Background
-          variant={BackgroundVariant.Dots}
-          gap={26}
-          size={1}
-          color="rgba(197, 160, 89, 0.11)"
-          className="!bg-[#121212]"
-        />
-        <Controls className="family-tree-controls !m-2 !overflow-hidden !rounded-lg !border !border-[#C5A059]/30 !bg-[#1a1a1a]/95 !shadow-none" />
-        <MiniMap
-          className="!m-2 !overflow-hidden !rounded-lg !border !border-[#C5A059]/30 !bg-[#1a1a1a]/95"
-          maskColor="rgba(18, 18, 18, 0.85)"
-          nodeColor={(n) => (n.id.startsWith('fam-') ? 'transparent' : '#C5A059')}
-          nodeStrokeWidth={2}
-        />
+        {!screenshotMode ? (
+          <>
+            <FitPanel />
+            {focusedPerson ? (
+              <Panel position="top-center" className="!m-2">
+                <div className="flex items-center gap-3 rounded-lg border border-[#C5A059]/40 bg-[#1a1a1a]/95 px-3 py-2 font-['Montserrat',system-ui,sans-serif] text-xs text-[#C5A059] shadow-lg backdrop-blur">
+                  <span className="opacity-70">Lineage of</span>
+                  <span className="font-semibold text-[#d4b06f]">
+                    {personDisplayName(focusedPerson)}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={clearFocus}
+                    className="rounded-md border border-[#C5A059]/40 px-2 py-1 font-medium text-[#C5A059] transition hover:border-[#C5A059]/70 hover:text-[#d4b06f]"
+                  >
+                    Show full tree
+                  </button>
+                </div>
+              </Panel>
+            ) : null}
+            <Background
+              variant={BackgroundVariant.Dots}
+              gap={26}
+              size={1}
+              color="rgba(197, 160, 89, 0.11)"
+              className="!bg-[#121212]"
+            />
+            <Controls className="family-tree-controls !m-2 !overflow-hidden !rounded-lg !border !border-[#C5A059]/30 !bg-[#1a1a1a]/95 !shadow-none" />
+            <MiniMap
+              className="!m-2 !overflow-hidden !rounded-lg !border !border-[#C5A059]/30 !bg-[#1a1a1a]/95"
+              maskColor="rgba(18, 18, 18, 0.85)"
+              nodeColor={(n) => (n.id.startsWith('fam-') ? 'transparent' : '#C5A059')}
+              nodeStrokeWidth={2}
+            />
+          </>
+        ) : exportTransparent ? null : (
+          <Background
+            variant={BackgroundVariant.Dots}
+            gap={26}
+            size={1}
+            color="rgba(197, 160, 89, 0.11)"
+            className="!bg-[#121212]"
+          />
+        )}
       </ReactFlow>
     </div>
   );

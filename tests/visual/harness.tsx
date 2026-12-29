@@ -4,11 +4,15 @@ import '@fontsource/montserrat/500.css';
 import '@fontsource/montserrat/600.css';
 import '@fontsource/montserrat/700.css';
 import { FamilyTreeCanvas } from '@/components/tree/FamilyTreeCanvas';
+import { captureDimensionsForTree } from '@/lib/captureDimensions';
+import { resolveGedcomPersonId } from '@/lib/resolveGedcomPersonId';
+import { computeLineage, filterTreeToIds } from '@/lib/treeOps';
 import { parseGedcom } from '@/services/gedcom';
 import { useTreeStore } from '@/store/treeStore';
-import { captureDimensionsForTree } from './captureBounds';
 import '@/index.css';
 import './harness.css';
+
+const EXPORT_GED_PLACEHOLDER = '__export__.ged';
 
 function applyCaptureSize(width: number, height: number) {
   const px = `${width}px`;
@@ -27,7 +31,16 @@ function applyCaptureSize(width: number, height: number) {
 }
 
 async function bootstrap() {
-  const ged = new URLSearchParams(window.location.search).get('ged');
+  const params = new URLSearchParams(window.location.search);
+  const useExportGed = Boolean(import.meta.env.ANCESTRA_EXPORT_GED_PATH);
+  const ged = params.get('ged') ?? (useExportGed ? EXPORT_GED_PLACEHOLDER : null);
+  const mode =
+    params.get('mode') ?? (import.meta.env.ANCESTRA_EXPORT_MODE as string | undefined) ?? 'full';
+  const personRaw =
+    params.get('person') ?? (import.meta.env.ANCESTRA_EXPORT_PERSON as string | undefined) ?? '';
+  const transparentBackground =
+    params.get('transparent') === '1' || import.meta.env.ANCESTRA_EXPORT_TRANSPARENT === '1';
+
   const root = document.getElementById('root');
   if (!root) return;
 
@@ -44,17 +57,39 @@ async function bootstrap() {
     return;
   }
 
-  const tree = parseGedcom(await res.text());
-  const { width, height } = captureDimensionsForTree(tree);
+  const fullTree = parseGedcom(await res.text());
+  let visibleTree = fullTree;
+  let anchorId: string | undefined;
+
+  if (mode === 'lineage') {
+    const personId = resolveGedcomPersonId(fullTree, personRaw);
+    if (!personId) {
+      root.textContent = `Unknown person: ${personRaw || '(missing --person)'}`;
+      document.documentElement.dataset.treeError = 'person-not-found';
+      return;
+    }
+    const ids = computeLineage(fullTree, personId);
+    visibleTree = filterTreeToIds(fullTree, ids);
+    anchorId = personId;
+  }
+
+  const { width, height } = captureDimensionsForTree(visibleTree, { anchorId });
   applyCaptureSize(width, height);
 
-  useTreeStore.getState().importTree(tree);
+  useTreeStore.getState().importTree(visibleTree);
+  if (anchorId) {
+    useTreeStore.getState().focusLineage(anchorId);
+  }
   useTreeStore.getState().setHydrated(true);
+
+  if (transparentBackground) {
+    document.documentElement.dataset.exportTransparent = 'true';
+  }
 
   createRoot(root).render(
     <StrictMode>
       <div className="h-full w-full" data-testid="tree-canvas">
-        <FamilyTreeCanvas screenshotMode />
+        <FamilyTreeCanvas screenshotMode transparentBackground={transparentBackground} />
       </div>
     </StrictMode>
   );
