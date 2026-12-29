@@ -690,6 +690,53 @@ export function computeFamilyLayout(
     return pos ? pos.x + nodeW(personId) / 2 : 0;
   }
 
+  function subtreeRightX(rootId: PersonId): number {
+    let max = -Infinity;
+    const visit = new Set<PersonId>([rootId]);
+    const q = [rootId];
+    while (q.length) {
+      const id = q.shift()!;
+      const pos = positions.get(id);
+      if (pos) max = Math.max(max, pos.x + nodeW(id));
+      for (const c of childrenOfPerson(tree, id)) {
+        if (!visit.has(c)) {
+          visit.add(c);
+          q.push(c);
+        }
+      }
+    }
+    return max;
+  }
+
+  /** Horizontal space a collateral descendant column needs (self + nested children). */
+  function subtreeLayoutWidth(personId: PersonId): number {
+    const kids = childrenOfPerson(tree, personId);
+    if (kids.length === 0) return coupleWidth(personId);
+    let row = 0;
+    for (const c of kids) {
+      row += subtreeLayoutWidth(c) + COLLATERAL_SIB_GAP;
+    }
+    return Math.max(coupleWidth(personId), row - COLLATERAL_SIB_GAP);
+  }
+
+  function subtreeLeftX(rootId: PersonId): number {
+    let min = Infinity;
+    const visit = new Set<PersonId>([rootId]);
+    const q = [rootId];
+    while (q.length) {
+      const id = q.shift()!;
+      const pos = positions.get(id);
+      if (pos) min = Math.min(min, pos.x);
+      for (const c of childrenOfPerson(tree, id)) {
+        if (!visit.has(c)) {
+          visit.add(c);
+          q.push(c);
+        }
+      }
+    }
+    return min;
+  }
+
   function placeCollateralDescendants(personId: PersonId, centerX: number): void {
     const kids = childrenOfPerson(tree, personId);
     if (kids.length === 0) return;
@@ -699,8 +746,10 @@ export function computeFamilyLayout(
     if (unplaced.length === 0) return;
 
     let kidsW = 0;
-    for (const c of unplaced) kidsW += coupleWidth(c);
-    if (unplaced.length > 1) kidsW += (unplaced.length - 1) * COLLATERAL_SIB_GAP;
+    for (let i = 0; i < unplaced.length; i++) {
+      kidsW += subtreeLayoutWidth(unplaced[i]!);
+      if (i > 0) kidsW += COLLATERAL_SIB_GAP;
+    }
 
     const side = sideOf(personId);
     const ordered = side === 'left' ? [...unplaced].reverse() : unplaced;
@@ -712,21 +761,23 @@ export function computeFamilyLayout(
           : parentCx - kidsW / 2;
 
     for (const c of ordered) {
-      const cw = coupleWidth(c);
+      const colW = subtreeLayoutWidth(c);
       const childY = genY(generations.get(c) ?? 0);
       if (side === 'left') {
-        cursor -= cw;
-        placeCouple(c, cursor + cw / 2, childY, false, 'left');
-        cursor -= COLLATERAL_SIB_GAP;
+        cursor -= colW;
+        placeCouple(c, cursor + colW / 2, childY, false, 'left');
+        placeCollateralDescendants(c, nodeCenterX(c));
+        cursor = subtreeLeftX(c) - COLLATERAL_SIB_GAP;
       } else if (side === 'right') {
-        placeCouple(c, cursor + cw / 2, childY, false, 'right');
-        cursor += cw + COLLATERAL_SIB_GAP;
+        placeCouple(c, cursor + colW / 2, childY, false, 'right');
+        placeCollateralDescendants(c, nodeCenterX(c));
+        cursor = subtreeRightX(c) + COLLATERAL_SIB_GAP;
       } else {
-        const childCenter = cursor + cw / 2;
-        placeCouple(c, childCenter, childY);
-        cursor += cw + COLLATERAL_SIB_GAP;
+        const childCenter = cursor + colW / 2;
+        placeCouple(c, childCenter, childY, true);
+        placeCollateralDescendants(c, childCenter);
+        cursor += colW + COLLATERAL_SIB_GAP;
       }
-      placeCollateralDescendants(c, nodeCenterX(c));
     }
   }
 
@@ -1204,6 +1255,23 @@ export function computeFamilyLayout(
   seedRowOccFromPositions();
   layoutAllCollateral();
 
+  const isDescendantOfProband = (id: PersonId): boolean => {
+    if (id === proband) return false;
+    const stack = [...childrenOfPerson(tree, proband)];
+    const seen = new Set(stack);
+    while (stack.length) {
+      const cur = stack.pop()!;
+      if (cur === id) return true;
+      for (const c of childrenOfPerson(tree, cur)) {
+        if (!seen.has(c)) {
+          seen.add(c);
+          stack.push(c);
+        }
+      }
+    }
+    return false;
+  };
+
   let strayCursor = 0;
   for (const id of ids) {
     const pos = positions.get(id);
@@ -1212,6 +1280,7 @@ export function computeFamilyLayout(
   strayCursor += FAMILY_GAP;
   for (const id of ids) {
     if (placed.has(id)) continue;
+    if (isDescendantOfProband(id)) continue;
     const cw = coupleWidth(id);
     placeCouple(id, strayCursor + cw / 2, genY(generations.get(id) ?? 0));
     placeCollateralDescendants(id, nodeCenterX(id));
@@ -1221,6 +1290,12 @@ export function computeFamilyLayout(
   seedRowOccFromPositions();
   ensureCouplesAdjacent();
   resolveRowOverlaps();
+
+  if (positions.has(proband) && childrenOfPerson(tree, proband).length > 0) {
+    placeCollateralDescendants(proband, nodeCenterX(proband));
+    seedRowOccFromPositions();
+    ensureCouplesAdjacent();
+  }
 
   const families: FamilyGroupLayout[] = [];
   for (const u of units.values()) {

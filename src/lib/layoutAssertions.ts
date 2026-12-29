@@ -71,6 +71,56 @@ function childrenOfParents(tree: TreeState, parentIds: PersonId[]): PersonId[] {
   return out;
 }
 
+function childrenOf(tree: TreeState, parentId: PersonId): PersonId[] {
+  return childrenOfParents(tree, [parentId]);
+}
+
+function birthYear(person: TreeState['persons'][PersonId]): number {
+  const raw = person?.birthDate ?? '';
+  const match = raw.match(/\b(1[0-9]{3}|20[0-9]{2})\b/);
+  return match ? Number(match[1]) : 9999;
+}
+
+function siblingOrder(tree: TreeState, a: PersonId, b: PersonId): number {
+  const pa = tree.persons[a];
+  const pb = tree.persons[b];
+  const ya = birthYear(pa);
+  const yb = birthYear(pb);
+  if (ya !== yb) return ya - yb;
+  const na = `${pa?.lastName ?? ''} ${pa?.firstName ?? ''}`.toLowerCase();
+  const nb = `${pb?.lastName ?? ''} ${pb?.firstName ?? ''}`.toLowerCase();
+  return na.localeCompare(nb);
+}
+
+function descendantIds(tree: TreeState, rootId: PersonId): PersonId[] {
+  const out: PersonId[] = [];
+  const stack = [...childrenOf(tree, rootId)];
+  while (stack.length) {
+    const cur = stack.pop()!;
+    out.push(cur);
+    stack.push(...childrenOf(tree, cur));
+  }
+  return out;
+}
+
+function subtreeHorizontalExtent(
+  tree: TreeState,
+  layout: LayoutResult,
+  rootId: PersonId
+): { min: number; max: number } | null {
+  const pos = layout.positions.get(rootId);
+  if (!pos) return null;
+  let min = pos.x;
+  let max = pos.x + nodeW(rootId, layout);
+  for (const id of descendantIds(tree, rootId)) {
+    const p = layout.positions.get(id);
+    if (!p) continue;
+    min = Math.min(min, p.x);
+    max = Math.max(max, p.x + nodeW(id, layout));
+  }
+  return { min, max };
+}
+
 export const LAYOUT_RULES = [
   'children-below-parents',
   'married-adjacent',
@@ -93,6 +143,8 @@ export type LayoutViolation =
     }
   | { rule: 'child-centered'; childId: PersonId; detail: string }
   | { rule: 'no-overlap'; aId: PersonId; bId: PersonId; detail: string };
+
+export type DescendantFanViolation = { parentId: PersonId; detail: string };
 
 export function collectLayoutViolations(tree: TreeState, layout: LayoutResult): LayoutViolation[] {
   const violations: LayoutViolation[] = [];
@@ -407,6 +459,68 @@ export function formatLayoutViolation(v: LayoutViolation, tree: TreeState): stri
     case 'no-overlap':
       return `[no-overlap] ${name(v.aId)} overlaps ${name(v.bId)}: ${v.detail}`;
   }
+}
+
+/** Parents in the proband → descendants fan (lineage focus / collateral center groups). */
+function probandDescendantFanParents(tree: TreeState, layout: LayoutResult): Set<PersonId> {
+  const out = new Set<PersonId>([layout.proband]);
+  const queue = [layout.proband];
+  while (queue.length) {
+    const parentId = queue.shift()!;
+    for (const childId of childrenOf(tree, parentId)) {
+      const side = layout.branchSide.get(childId) ?? 'center';
+      if (side !== 'center') continue;
+      if (!out.has(childId)) {
+        out.add(childId);
+        queue.push(childId);
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * Sibling groups in the proband's descendant fan must sit left-to-right in birth
+ * order without horizontal overlap between adjacent children's subtrees.
+ */
+export function collectDescendantFanViolations(
+  tree: TreeState,
+  layout: LayoutResult
+): DescendantFanViolation[] {
+  const violations: DescendantFanViolation[] = [];
+  const subtreeGap = 8;
+  const fanParents = probandDescendantFanParents(tree, layout);
+
+  for (const parentId of fanParents) {
+    const kids = childrenOf(tree, parentId).filter((id) => layout.positions.has(id));
+    if (kids.length < 2) continue;
+    const byBirth = [...kids].sort((a, b) => siblingOrder(tree, a, b));
+    const byX = [...kids].sort((a, b) => layout.positions.get(a)!.x - layout.positions.get(b)!.x);
+    if (byBirth.join('|') !== byX.join('|')) {
+      violations.push({
+        parentId,
+        detail: `children left-to-right order does not match birth order`,
+      });
+    }
+    for (let i = 0; i < byBirth.length - 1; i++) {
+      const left = subtreeHorizontalExtent(tree, layout, byBirth[i]!);
+      const right = subtreeHorizontalExtent(tree, layout, byBirth[i + 1]!);
+      if (!left || !right) continue;
+      if (left.max + subtreeGap > right.min) {
+        violations.push({
+          parentId,
+          detail: `subtrees of ${byBirth[i]} and ${byBirth[i + 1]} overlap (${Math.round(left.max)} > ${Math.round(right.min - subtreeGap)})`,
+        });
+      }
+    }
+  }
+  return violations;
+}
+
+export function formatDescendantFanViolation(v: DescendantFanViolation, tree: TreeState): string {
+  const p = tree.persons[v.parentId];
+  const name = p ? `${p.firstName} ${p.lastName}`.trim() || v.parentId : v.parentId;
+  return `[descendant-fan] under ${name}: ${v.detail}`;
 }
 
 export function assertLayoutInvariants(tree: TreeState, layout: LayoutResult): void {
