@@ -5,6 +5,12 @@ body,
   overflow: hidden;
 }
 
+html[data-export-transparent='true'],
+html[data-export-transparent='true'] body,
+html[data-export-transparent='true'] #root {
+  background: transparent !important;
+}
+
 /* Keep screenshots focused on the tree layout */
 .family-tree-controls,
 .react-flow__minimap,

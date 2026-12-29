@@ -291,8 +291,10 @@ function buildGraph(
 
 export function FamilyTreeCanvas({
   screenshotMode = false,
+  transparentBackground = false,
 }: {
   screenshotMode?: boolean;
+  transparentBackground?: boolean;
 } = {}) {
   const tree = useTreeStore((s) => s.tree);
   const selectedId = useTreeStore((s) => s.selectedId);
@@ -370,8 +372,16 @@ export function FamilyTreeCanvas({
   const fitKey =
     Object.keys(visibleTree.persons).length + visibleTree.parentChild.length + (focusedId ? 1 : 0);
 
+  const exportTransparent = screenshotMode && transparentBackground;
+
   return (
-    <div className="family-tree-canvas h-full w-full overflow-hidden rounded-2xl border border-[#C5A059]/25 bg-[#121212] shadow-[inset_0_0_80px_rgba(0,0,0,0.45)]">
+    <div
+      className={
+        exportTransparent
+          ? 'family-tree-canvas h-full w-full overflow-hidden bg-transparent'
+          : 'family-tree-canvas h-full w-full overflow-hidden rounded-2xl border border-[#C5A059]/25 bg-[#121212] shadow-[inset_0_0_80px_rgba(0,0,0,0.45)]'
+      }
+    >
       <ReactFlow
         nodes={nodes}
         edges={edges}
@@ -387,7 +397,7 @@ export function FamilyTreeCanvas({
         maxZoom={1.8}
         proOptions={{ hideAttribution: true }}
         fitView
-        className="!bg-[#121212]"
+        className={exportTransparent ? '!bg-transparent' : '!bg-[#121212]'}
         defaultEdgeOptions={{ zIndex: 0 }}
       >
         <FitViewHelper count={fitKey} screenshotMode={screenshotMode} />
@@ -426,7 +436,7 @@ export function FamilyTreeCanvas({
               nodeStrokeWidth={2}
             />
           </>
-        ) : (
+        ) : exportTransparent ? null : (
           <Background
             variant={BackgroundVariant.Dots}
             gap={26}

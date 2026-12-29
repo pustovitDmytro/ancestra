@@ -20,6 +20,7 @@ type Args = {
   lineage: boolean;
   person: string;
   scale: number;
+  transparent: boolean;
 };
 
 function usage(): never {
@@ -29,7 +30,8 @@ function usage(): never {
   -o, --output     PNG output path (default: <basename>.png or <basename>-<id>-lineage.png)
   --lineage        Export ancestors and descendants of --person only
   --person <id>    GEDCOM individual id (I30 or @I30@); required with --lineage
-  --scale <n>      Device scale factor (default: 2)`);
+  --scale <n>      Device scale factor (default: 2)
+  --opaque         Dark app background (default: transparent PNG)`);
   process.exit(1);
 }
 
@@ -39,10 +41,15 @@ function parseArgs(argv: string[]): Args {
   let lineage = false;
   let person = '';
   let scale = 2;
+  let opaque = false;
 
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--') continue;
+    if (a === '--opaque') {
+      opaque = true;
+      continue;
+    }
     if (a === '--lineage') {
       lineage = true;
       continue;
@@ -89,7 +96,14 @@ function parseArgs(argv: string[]): Args {
     output = lineage ? `${base}-${normalizeGedcomPersonId(person)}-lineage.png` : `${base}.png`;
   }
 
-  return { gedPath: resolvedGed, output: resolve(output), lineage, person, scale };
+  return {
+    gedPath: resolvedGed,
+    output: resolve(output),
+    lineage,
+    person,
+    scale,
+    transparent: !opaque,
+  };
 }
 
 function getFreePort(): Promise<number> {
@@ -122,7 +136,13 @@ async function waitForServer(url: string, timeoutMs: number): Promise<void> {
   throw new Error(`Timed out waiting for ${url}`);
 }
 
-function startVite(port: number, gedPath: string, mode: string, person: string): ChildProcess {
+function startVite(
+  port: number,
+  gedPath: string,
+  mode: string,
+  person: string,
+  transparent: boolean
+): ChildProcess {
   return spawn(
     process.platform === 'win32' ? 'npx.cmd' : 'npx',
     [
@@ -142,6 +162,7 @@ function startVite(port: number, gedPath: string, mode: string, person: string):
         ANCESTRA_EXPORT_GED_PATH: gedPath,
         ANCESTRA_EXPORT_MODE: mode,
         ANCESTRA_EXPORT_PERSON: person,
+        ANCESTRA_EXPORT_TRANSPARENT: transparent ? '1' : '0',
       },
       stdio: ['ignore', 'pipe', 'pipe'],
     }
@@ -170,12 +191,16 @@ async function main() {
     harnessUrl.searchParams.set('mode', 'lineage');
     harnessUrl.searchParams.set('person', args.person);
   }
+  if (args.transparent) {
+    harnessUrl.searchParams.set('transparent', '1');
+  }
 
   const vite = startVite(
     port,
     args.gedPath,
     args.lineage ? 'lineage' : 'full',
-    args.lineage ? args.person : ''
+    args.lineage ? args.person : '',
+    args.transparent
   );
 
   let viteLog = '';
@@ -227,6 +252,7 @@ async function main() {
       path: args.output,
       scale: 'device',
       animations: 'disabled',
+      omitBackground: args.transparent,
     });
 
     await browser.close();

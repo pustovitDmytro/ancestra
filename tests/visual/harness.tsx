@@ -38,6 +38,8 @@ async function bootstrap() {
     params.get('mode') ?? (import.meta.env.ANCESTRA_EXPORT_MODE as string | undefined) ?? 'full';
   const personRaw =
     params.get('person') ?? (import.meta.env.ANCESTRA_EXPORT_PERSON as string | undefined) ?? '';
+  const transparentBackground =
+    params.get('transparent') === '1' || import.meta.env.ANCESTRA_EXPORT_TRANSPARENT === '1';
 
   const root = document.getElementById('root');
   if (!root) return;
@@ -80,10 +82,14 @@ async function bootstrap() {
   }
   useTreeStore.getState().setHydrated(true);
 
+  if (transparentBackground) {
+    document.documentElement.dataset.exportTransparent = 'true';
+  }
+
   createRoot(root).render(
     <StrictMode>
       <div className="h-full w-full" data-testid="tree-canvas">
-        <FamilyTreeCanvas screenshotMode />
+        <FamilyTreeCanvas screenshotMode transparentBackground={transparentBackground} />
       </div>
     </StrictMode>
   );
