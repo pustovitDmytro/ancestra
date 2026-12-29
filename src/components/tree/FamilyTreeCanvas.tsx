@@ -94,10 +94,8 @@ function buildGraph(
   layout: TreeLayout,
   selectedId: string | null,
   search: string,
-  dataCache: NodeDataCache,
-  treeTheme: TreeTheme
+  dataCache: NodeDataCache
 ): { nodes: Node[]; edges: Edge[] } {
-  const { edge: TREE_GOLD, edgeSpine: SPINE_GOLD } = treeThemeTokens(treeTheme);
   const { positions, families, generations: genMap, spine } = layout;
   const genVals = [...genMap.values()];
   const minGen = genVals.length ? Math.min(...genVals) : 0;
@@ -207,7 +205,6 @@ function buildGraph(
           ? 'family-edge family-edge-marriage family-edge-spine'
           : 'family-edge family-edge-marriage family-edge-collateral',
         style: {
-          stroke: spineEdge ? SPINE_GOLD : TREE_GOLD,
           strokeWidth: spineEdge ? 2.2 : 0.9,
           strokeDasharray: spineEdge ? undefined : '5 6',
           opacity: spineEdge ? 0.95 : 0.32,
@@ -239,7 +236,6 @@ function buildGraph(
           ? 'family-edge family-edge-marriage family-edge-spine'
           : 'family-edge family-edge-marriage family-edge-collateral',
         style: {
-          stroke: spineEdge ? SPINE_GOLD : TREE_GOLD,
           strokeWidth: spineEdge ? 2.2 : 0.9,
           strokeDasharray: spineEdge ? undefined : '5 6',
           opacity: spineEdge ? 0.95 : 0.32,
@@ -269,7 +265,6 @@ function buildGraph(
           ? 'family-edge family-edge-child family-edge-spine'
           : 'family-edge family-edge-child family-edge-collateral',
         style: {
-          stroke: spineEdge ? SPINE_GOLD : TREE_GOLD,
           strokeWidth: spineEdge ? 2.6 : 0.9,
           opacity: spineEdge ? 1 : 0.28,
         },
@@ -278,7 +273,6 @@ function buildGraph(
               type: MarkerType.ArrowClosed,
               width: 13,
               height: 13,
-              color: SPINE_GOLD,
             }
           : undefined,
         zIndex: spineEdge ? 2 : 0,
@@ -320,8 +314,8 @@ export function FamilyTreeCanvas({
   );
   const dataCache = useMemo<NodeDataCache>(() => new Map(), []);
   const graph = useMemo(
-    () => buildGraph(visibleTree, layout, selectedId, search, dataCache, treeTheme),
-    [visibleTree, layout, selectedId, search, dataCache, treeTheme]
+    () => buildGraph(visibleTree, layout, selectedId, search, dataCache),
+    [visibleTree, layout, selectedId, search, dataCache]
   );
 
   const [nodes, setNodes, onNodesChange] = useNodesState(graph.nodes);
@@ -445,9 +439,16 @@ export function FamilyTreeCanvas({
             />
             <Controls className="family-tree-controls !m-2 !overflow-hidden !rounded-lg !border !border-[#C5A059]/30 !bg-[#1a1a1a]/95 !shadow-none" />
             <MiniMap
-              className="!m-2 !overflow-hidden !rounded-lg !border !border-[#C5A059]/30 !bg-[#1a1a1a]/95"
-              maskColor="rgba(18, 18, 18, 0.85)"
-              nodeColor={(n) => (n.id.startsWith('fam-') ? 'transparent' : themeTokens.edge)}
+              className="!m-2 !overflow-hidden !rounded-lg !border"
+              style={{
+                borderColor: themeTokens.canvasBorder,
+                backgroundColor:
+                  treeTheme === 'light' ? 'rgba(255, 255, 255, 0.92)' : 'rgba(26, 26, 26, 0.95)',
+              }}
+              maskColor={
+                treeTheme === 'light' ? 'rgba(247, 246, 243, 0.88)' : 'rgba(18, 18, 18, 0.85)'
+              }
+              nodeColor={(n) => (n.id.startsWith('fam-') ? 'transparent' : themeTokens.edgeSpine)}
               nodeStrokeWidth={2}
             />
           </>

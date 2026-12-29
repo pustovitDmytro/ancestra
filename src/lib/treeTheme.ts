@@ -30,16 +30,17 @@ const DARK: TreeThemeTokens = {
 
 const LIGHT: TreeThemeTokens = {
   canvasBg: '#f7f6f3',
-  canvasBorder: 'rgba(154, 123, 60, 0.35)',
-  canvasInsetShadow: 'inset 0 0 60px rgba(0, 0, 0, 0.06)',
-  dotGrid: 'rgba(120, 100, 60, 0.12)',
-  ink: '#1c1c1e',
-  edge: '#9a7b3c',
-  edgeSpine: '#7a5f1e',
-  handleBorder: 'rgba(122, 95, 30, 0.75)',
-  handleFill: '#f7f6f3',
+  canvasBorder: 'rgba(55, 48, 40, 0.22)',
+  canvasInsetShadow: 'inset 0 0 60px rgba(0, 0, 0, 0.05)',
+  dotGrid: 'rgba(55, 48, 40, 0.1)',
+  ink: '#1a1a1c',
+  /** Warm charcoal — readable on cream, not pale gold */
+  edge: '#4a4236',
+  edgeSpine: '#2a2318',
+  handleBorder: 'rgba(42, 35, 24, 0.65)',
+  handleFill: '#f0eeea',
   avatarBg: '#ffffff',
-  badgeBg: '#ffffff',
+  badgeBg: '#f0eeea',
 };
 
 export function treeThemeTokens(theme: TreeTheme): TreeThemeTokens {
@@ -52,5 +53,7 @@ export function parseTreeTheme(raw: string | null | undefined): TreeTheme {
 
 export function treeThemeFromDom(): TreeTheme {
   if (typeof document === 'undefined') return 'dark';
+  const fromDataset = document.documentElement.dataset.treeTheme;
+  if (fromDataset === 'light' || fromDataset === 'dark') return fromDataset;
   return document.documentElement.classList.contains('dark') ? 'dark' : 'light';
 }
