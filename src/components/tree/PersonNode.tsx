@@ -69,12 +69,12 @@ function PersonNodeInner(props: NodeProps<PersonFlowNode>) {
       <Handle
         type="target"
         position={Position.Top}
-        className="!h-1.5 !w-1.5 !border !border-[#C5A059]/80 !bg-[#121212] !opacity-100"
+        className="tree-person-handle !h-1.5 !w-1.5 !border !opacity-100"
       />
       <div className="relative">
         <div
           className={[
-            'relative shrink-0 overflow-hidden rounded-full border-2 bg-[#1a1a1a] transition-[border-color,box-shadow] duration-200',
+            'tree-person-avatar relative shrink-0 overflow-hidden rounded-full border-2 transition-[border-color,box-shadow] duration-200',
             avatar,
             onSpine ? 'border-[2.5px]' : '',
           ].join(' ')}
@@ -106,7 +106,7 @@ function PersonNodeInner(props: NodeProps<PersonFlowNode>) {
         </div>
         {roman ? (
           <div
-            className="absolute -bottom-1 -right-1 flex min-h-[18px] min-w-[22px] items-center justify-center rounded-full border bg-[#121212] px-1 font-['Cormorant_Garamond',Georgia,serif] text-[10px] font-semibold leading-none tracking-wider"
+            className="tree-person-badge absolute -bottom-1 -right-1 flex min-h-[18px] min-w-[22px] items-center justify-center rounded-full border px-1 font-['Cormorant_Garamond',Georgia,serif] text-[10px] font-semibold leading-none tracking-wider"
             style={{ borderColor: accent, color: accent }}
             title={`Generation ${generation}`}
           >
@@ -116,7 +116,7 @@ function PersonNodeInner(props: NodeProps<PersonFlowNode>) {
       </div>
       <div className="mt-2 w-full px-0.5 text-center">
         <div
-          className={`line-clamp-2 font-semibold leading-tight text-white font-['Montserrat',system-ui,sans-serif] ${nameCls}`}
+          className={`tree-person-name line-clamp-2 font-semibold leading-tight font-['Montserrat',system-ui,sans-serif] ${nameCls}`}
         >
           {name || '—'}
         </div>
@@ -130,7 +130,7 @@ function PersonNodeInner(props: NodeProps<PersonFlowNode>) {
       <Handle
         type="source"
         position={Position.Bottom}
-        className="!h-1.5 !w-1.5 !border !border-[#C5A059]/80 !bg-[#121212] !opacity-100"
+        className="tree-person-handle !h-1.5 !w-1.5 !border !opacity-100"
       />
     </div>
   );

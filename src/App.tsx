@@ -10,6 +10,7 @@ import { PersonPanel } from '@/components/person/PersonPanel';
 import { EmptyState } from '@/components/empty/EmptyState';
 import { TreeStats } from '@/components/stats/TreeStats';
 import { usePersistence } from '@/hooks/usePersistence';
+import { useTheme } from '@/hooks/useTheme';
 import { isTreeEmpty } from '@/lib/treeOps';
 import { useTreeStore } from '@/store/treeStore';
 
@@ -21,6 +22,7 @@ export default function App() {
   const selectPerson = useTreeStore((s) => s.selectPerson);
 
   usePersistence();
+  const [theme] = useTheme();
 
   const empty = isTreeEmpty(tree);
 
@@ -47,7 +49,7 @@ export default function App() {
                 <TreeStats compact />
               </div>
               <div className="flex-1 min-h-[min(70vh,720px)] min-w-0">
-                <FamilyTreeCanvas />
+                <FamilyTreeCanvas treeTheme={theme} />
               </div>
               <p className="mt-3 text-xs text-ink-muted text-center lg:text-left">
                 Gold arrows: parent → child · Dashed: partners · Scroll to zoom · Drag to pan

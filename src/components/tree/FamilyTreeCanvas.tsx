@@ -25,6 +25,7 @@ import {
   syncPedigreeGeometry,
 } from '@/lib/pedigreePaths';
 import { computeLineage, filterTreeToIds, personDisplayName } from '@/lib/treeOps';
+import { treeThemeFromDom, treeThemeTokens, type TreeTheme } from '@/lib/treeTheme';
 import { useTreeStore } from '@/store/treeStore';
 import { PersonNode, type PersonFlowNode, type PersonNodeData } from './PersonNode';
 import { PedigreeEdge } from './PedigreeEdge';
@@ -67,9 +68,6 @@ function FitPanel() {
   );
 }
 
-const TREE_GOLD = '#C5A059';
-const SPINE_GOLD = '#E8C878';
-
 type TreeLayout = ReturnType<typeof computeFamilyLayout>;
 type NodeDataCache = Map<string, PersonNodeData>;
 
@@ -96,8 +94,10 @@ function buildGraph(
   layout: TreeLayout,
   selectedId: string | null,
   search: string,
-  dataCache: NodeDataCache
+  dataCache: NodeDataCache,
+  treeTheme: TreeTheme
 ): { nodes: Node[]; edges: Edge[] } {
+  const { edge: TREE_GOLD, edgeSpine: SPINE_GOLD } = treeThemeTokens(treeTheme);
   const { positions, families, generations: genMap, spine } = layout;
   const genVals = [...genMap.values()];
   const minGen = genVals.length ? Math.min(...genVals) : 0;
@@ -292,10 +292,14 @@ function buildGraph(
 export function FamilyTreeCanvas({
   screenshotMode = false,
   transparentBackground = false,
+  treeTheme: treeThemeProp,
 }: {
   screenshotMode?: boolean;
   transparentBackground?: boolean;
+  treeTheme?: TreeTheme;
 } = {}) {
+  const treeTheme = treeThemeProp ?? treeThemeFromDom();
+  const themeTokens = treeThemeTokens(treeTheme);
   const tree = useTreeStore((s) => s.tree);
   const selectedId = useTreeStore((s) => s.selectedId);
   const focusedId = useTreeStore((s) => s.focusedId);
@@ -316,8 +320,8 @@ export function FamilyTreeCanvas({
   );
   const dataCache = useMemo<NodeDataCache>(() => new Map(), []);
   const graph = useMemo(
-    () => buildGraph(visibleTree, layout, selectedId, search, dataCache),
-    [visibleTree, layout, selectedId, search, dataCache]
+    () => buildGraph(visibleTree, layout, selectedId, search, dataCache, treeTheme),
+    [visibleTree, layout, selectedId, search, dataCache, treeTheme]
   );
 
   const [nodes, setNodes, onNodesChange] = useNodesState(graph.nodes);
@@ -374,12 +378,22 @@ export function FamilyTreeCanvas({
 
   const exportTransparent = screenshotMode && transparentBackground;
 
+  const canvasFrameClass = exportTransparent
+    ? 'family-tree-canvas h-full w-full overflow-hidden bg-transparent'
+    : 'family-tree-canvas h-full w-full overflow-hidden rounded-2xl border';
+
   return (
     <div
-      className={
+      data-tree-theme={treeTheme}
+      className={canvasFrameClass}
+      style={
         exportTransparent
-          ? 'family-tree-canvas h-full w-full overflow-hidden bg-transparent'
-          : 'family-tree-canvas h-full w-full overflow-hidden rounded-2xl border border-[#C5A059]/25 bg-[#121212] shadow-[inset_0_0_80px_rgba(0,0,0,0.45)]'
+          ? undefined
+          : {
+              backgroundColor: themeTokens.canvasBg,
+              borderColor: themeTokens.canvasBorder,
+              boxShadow: themeTokens.canvasInsetShadow,
+            }
       }
     >
       <ReactFlow
@@ -397,7 +411,8 @@ export function FamilyTreeCanvas({
         maxZoom={1.8}
         proOptions={{ hideAttribution: true }}
         fitView
-        className={exportTransparent ? '!bg-transparent' : '!bg-[#121212]'}
+        style={exportTransparent ? undefined : { backgroundColor: themeTokens.canvasBg }}
+        className={exportTransparent ? '!bg-transparent' : ''}
         defaultEdgeOptions={{ zIndex: 0 }}
       >
         <FitViewHelper count={fitKey} screenshotMode={screenshotMode} />
@@ -425,14 +440,14 @@ export function FamilyTreeCanvas({
               variant={BackgroundVariant.Dots}
               gap={26}
               size={1}
-              color="rgba(197, 160, 89, 0.11)"
-              className="!bg-[#121212]"
+              color={themeTokens.dotGrid}
+              style={{ backgroundColor: themeTokens.canvasBg }}
             />
             <Controls className="family-tree-controls !m-2 !overflow-hidden !rounded-lg !border !border-[#C5A059]/30 !bg-[#1a1a1a]/95 !shadow-none" />
             <MiniMap
               className="!m-2 !overflow-hidden !rounded-lg !border !border-[#C5A059]/30 !bg-[#1a1a1a]/95"
               maskColor="rgba(18, 18, 18, 0.85)"
-              nodeColor={(n) => (n.id.startsWith('fam-') ? 'transparent' : '#C5A059')}
+              nodeColor={(n) => (n.id.startsWith('fam-') ? 'transparent' : themeTokens.edge)}
               nodeStrokeWidth={2}
             />
           </>
@@ -441,8 +456,8 @@ export function FamilyTreeCanvas({
             variant={BackgroundVariant.Dots}
             gap={26}
             size={1}
-            color="rgba(197, 160, 89, 0.11)"
-            className="!bg-[#121212]"
+            color={themeTokens.dotGrid}
+            style={{ backgroundColor: themeTokens.canvasBg }}
           />
         )}
       </ReactFlow>

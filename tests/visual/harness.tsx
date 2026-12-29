@@ -8,6 +8,7 @@ import { captureDimensionsForTree } from '@/lib/captureDimensions';
 import { resolveGedcomPersonId } from '@/lib/resolveGedcomPersonId';
 import { computeLineage, filterTreeToIds } from '@/lib/treeOps';
 import { parseGedcom } from '@/services/gedcom';
+import { parseTreeTheme } from '@/lib/treeTheme';
 import { useTreeStore } from '@/store/treeStore';
 import '@/index.css';
 import './harness.css';
@@ -40,6 +41,9 @@ async function bootstrap() {
     params.get('person') ?? (import.meta.env.ANCESTRA_EXPORT_PERSON as string | undefined) ?? '';
   const transparentBackground =
     params.get('transparent') === '1' || import.meta.env.ANCESTRA_EXPORT_TRANSPARENT === '1';
+  const treeTheme = parseTreeTheme(
+    params.get('theme') ?? (import.meta.env.ANCESTRA_EXPORT_THEME as string | undefined) ?? 'dark'
+  );
 
   const root = document.getElementById('root');
   if (!root) return;
@@ -89,7 +93,11 @@ async function bootstrap() {
   createRoot(root).render(
     <StrictMode>
       <div className="h-full w-full" data-testid="tree-canvas">
-        <FamilyTreeCanvas screenshotMode transparentBackground={transparentBackground} />
+        <FamilyTreeCanvas
+          screenshotMode
+          transparentBackground={transparentBackground}
+          treeTheme={treeTheme}
+        />
       </div>
     </StrictMode>
   );
