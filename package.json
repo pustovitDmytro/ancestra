@@ -16,6 +16,7 @@
     "test:visual": "playwright test",
     "test:visual:install": "playwright install chromium",
     "layout:report": "vite-node scripts/layout-report.ts",
+    "tree:export": "vite-node scripts/tree-export-image.ts",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check ."

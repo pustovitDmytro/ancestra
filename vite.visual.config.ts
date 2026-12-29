@@ -5,6 +5,7 @@ import react from '@vitejs/plugin-react';
 import { defineConfig, type Plugin } from 'vite';
 
 const src = fileURLToPath(new URL('./src', import.meta.url));
+const EXPORT_GED = process.env.ANCESTRA_EXPORT_GED_PATH;
 /** Private trees win over public fixtures when names collide */
 const gedRoots = [
   fileURLToPath(new URL('./ged', import.meta.url)),
@@ -21,6 +22,11 @@ function serveGedDir(): Plugin {
         if (!base || base !== raw || !base.endsWith('.ged')) {
           res.statusCode = 400;
           res.end('Expected /ged/<file>.ged');
+          return;
+        }
+        if (base === '__export__.ged' && EXPORT_GED && existsSync(EXPORT_GED)) {
+          res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+          res.end(readFileSync(EXPORT_GED));
           return;
         }
         const filePath = gedRoots
@@ -40,6 +46,7 @@ function serveGedDir(): Plugin {
 
 export default defineConfig({
   plugins: [react(), serveGedDir()],
+  envPrefix: ['VITE_', 'ANCESTRA_'],
   resolve: {
     alias: { '@': src },
   },

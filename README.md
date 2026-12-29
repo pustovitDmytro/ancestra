@@ -87,6 +87,18 @@ npm run layout:report                        # all fixtures and ged/
 npm run layout:report -- path/to/tree.ged    # one file
 ```
 
+## Export tree as PNG (CLI)
+
+Renders the same pedigree view as the app (no minimap or zoom controls) and saves a PNG. Requires Playwright Chromium (`npm run test:visual:install`).
+
+```bash
+npm run tree:export -- path/to/tree.ged -o tree.png
+npm run tree:export -- path/to/tree.ged --lineage --person I30 -o lineage.png
+npm run tree:export -- path/to/tree.ged --lineage --person @I30@ --scale 2 -o out.png
+```
+
+`--lineage` exports ancestors and descendants of the given GEDCOM individual id only. Unknown ids exit with code 3.
+
 ## License
 
 [MIT](LICENSE)

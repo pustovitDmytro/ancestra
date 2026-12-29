@@ -5,7 +5,7 @@ import {
   NODE_H,
   NODE_W,
 } from '@/lib/layoutTree';
-import type { TreeState } from '@/types';
+import type { PersonId, TreeState } from '@/types';
 
 const PAD = 96;
 const MIN_W = 640;
@@ -13,8 +13,13 @@ const MIN_H = 480;
 const MAX_W = 16384;
 const MAX_H = 8192;
 
-export function captureDimensionsForTree(tree: TreeState): { width: number; height: number } {
-  const { positions, families, spine } = computeFamilyLayout(tree);
+export function captureDimensionsForTree(
+  tree: TreeState,
+  options?: { anchorId?: PersonId }
+): { width: number; height: number } {
+  const { positions, families, spine } = computeFamilyLayout(tree, {
+    anchorId: options?.anchorId,
+  });
   if (positions.size === 0) {
     return { width: MIN_W, height: MIN_H };
   }
@@ -39,8 +44,16 @@ export function captureDimensionsForTree(tree: TreeState): { width: number; heig
     extend(f.x, f.y, 2, 2);
   }
 
-  const width = Math.min(MAX_W, Math.max(MIN_W, Math.ceil(maxX - minX + PAD * 2)));
-  const height = Math.min(MAX_H, Math.max(MIN_H, Math.ceil(maxY - minY + PAD * 2)));
+  const rawW = Math.ceil(maxX - minX + PAD * 2);
+  const rawH = Math.ceil(maxY - minY + PAD * 2);
+  if (rawW > MAX_W || rawH > MAX_H) {
+    console.warn(
+      `Tree bounds ${rawW}×${rawH} exceed export cap ${MAX_W}×${MAX_H}; clipping canvas.`
+    );
+  }
+
+  const width = Math.min(MAX_W, Math.max(MIN_W, rawW));
+  const height = Math.min(MAX_H, Math.max(MIN_H, rawH));
 
   return { width, height };
 }

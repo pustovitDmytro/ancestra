@@ -311,6 +311,7 @@ export function parseGedcom(input: string | Uint8Array | ArrayBuffer): TreeState
       .join('\n\n');
     const person: Person = {
       id,
+      gedcomXref: k,
       firstName: first,
       lastName: last,
       birthDate: ib.birth,
