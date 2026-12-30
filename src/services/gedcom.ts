@@ -20,7 +20,24 @@ type ParsedEvent = {
   date?: string;
   place?: string;
   description?: string;
+  lat?: number;
+  lng?: number;
 };
+
+function parseGedcomCoord(tag: 'LATI' | 'LONG', value: string): number | undefined {
+  const v = value.trim().replace(',', '.');
+  const m = v.match(/^([NSWE])?\s*(-?\d+(?:\.\d+)?)/i);
+  if (!m) return undefined;
+  const num = Number(m[2]);
+  if (!Number.isFinite(num)) return undefined;
+  const hemi = m[1]?.toUpperCase();
+  if (tag === 'LATI') {
+    if (hemi === 'S') return -Math.abs(num);
+    return Math.abs(num);
+  }
+  if (hemi === 'W') return -Math.abs(num);
+  return Math.abs(num);
+}
 
 /** A physical line split into its structure and the offset where the value starts */
 interface Token {
@@ -194,6 +211,13 @@ function applyEventField(event: ParsedEvent, tag: string, value: string): void {
   if (tag === 'DATE') event.date = value;
   else if (tag === 'PLAC') event.place = value;
   else if (tag === 'TYPE') event.description = value;
+  else if (tag === 'LATI') {
+    const lat = parseGedcomCoord('LATI', value);
+    if (lat != null) event.lat = lat;
+  } else if (tag === 'LONG') {
+    const lng = parseGedcomCoord('LONG', value);
+    if (lng != null) event.lng = lng;
+  }
 }
 
 function readBlocks(lines: GedLine[]): {
@@ -243,6 +267,8 @@ function readBlocks(lines: GedLine[]): {
             if (pending.type === 'BIRT') block.birth ??= ln.value;
             else if (pending.type === 'DEAT') block.death ??= ln.value;
           }
+        } else if (pending && ln.level === 3) {
+          applyEventField(pending, ln.tag, ln.value);
         }
         i++;
       }
@@ -270,6 +296,8 @@ function readBlocks(lines: GedLine[]): {
             pending = null;
           }
         } else if (pending && ln.level === 2) {
+          applyEventField(pending, ln.tag, ln.value);
+        } else if (pending && ln.level === 3) {
           applyEventField(pending, ln.tag, ln.value);
         }
         i++;
@@ -378,6 +406,8 @@ export function parseGedcom(input: string | Uint8Array | ArrayBuffer): TreeState
         date: ev.date,
         place: ev.place,
         description: ev.description,
+        lat: ev.lat,
+        lng: ev.lng,
         personIds: [pid],
       });
     }
@@ -400,6 +430,8 @@ export function parseGedcom(input: string | Uint8Array | ArrayBuffer): TreeState
         date: ev.date,
         place: ev.place,
         description: ev.description,
+        lat: ev.lat,
+        lng: ev.lng,
         personIds,
       });
     }
