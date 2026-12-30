@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { collectPlaceEvents, groupMarkersByCoords } from '@/lib/places/mapEvents';
 import { getPlaceCoordsMany } from '@/db/places';
 import type { MapMarker } from '@/lib/places/mapEvents';
@@ -8,6 +8,11 @@ export function useMapMarkers(tree: TreeState, personId?: PersonId) {
   const [markers, setMarkers] = useState<MapMarker[]>([]);
   const [missingPlaces, setMissingPlaces] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
+  const [cacheGeneration, setCacheGeneration] = useState(0);
+
+  const refreshCoords = useCallback(() => {
+    setCacheGeneration((n) => n + 1);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -44,7 +49,7 @@ export function useMapMarkers(tree: TreeState, personId?: PersonId) {
     return () => {
       cancelled = true;
     };
-  }, [tree, personId]);
+  }, [tree, personId, cacheGeneration]);
 
-  return { markers, missingPlaces, loading };
+  return { markers, missingPlaces, loading, refreshCoords };
 }
