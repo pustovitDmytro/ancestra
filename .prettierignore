@@ -5,3 +5,5 @@ playwright-report
 ged
 package-lock.json
 tests/fixtures
+public/geo
+.vitest

@@ -16,16 +16,22 @@ export async function geocodeMissingPlaces(
   options?: {
     onProgress?: (p: GeocodeProgress) => void;
     fetchImpl?: typeof fetch;
+    /** All PLAC labels in the tree — used to disambiguate homonym villages. */
+    relatedPlaces?: string[];
   }
 ): Promise<{ resolved: number; failed: string[] }> {
   const unique = [...new Set(places.map(normalizePlaceKey))];
+  const catalog = options?.relatedPlaces ?? unique;
   const failed: string[] = [];
   let resolved = 0;
 
   for (let i = 0; i < unique.length; i++) {
     const place = unique[i]!;
     try {
-      const hit = await geocodePlace(place, { fetchImpl: options?.fetchImpl });
+      const hit = await geocodePlace(place, {
+        fetchImpl: options?.fetchImpl,
+        relatedPlaces: catalog,
+      });
       if (hit) {
         await putPlaceCoords({
           key: place,

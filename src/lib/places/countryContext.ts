@@ -89,10 +89,11 @@ export async function countryOutlineForCode(code: CountryCode): Promise<FeatureC
 
 export function featureBounds(fc: FeatureCollection): [[number, number], [number, number]] {
   const g = fc.features[0]?.geometry;
-  if (!g) return [
-    [0, 0],
-    [1, 1],
-  ];
+  if (!g)
+    return [
+      [0, 0],
+      [1, 1],
+    ];
   const coords: number[][] = [];
   if (g.type === 'Polygon') {
     for (const c of g.coordinates[0] ?? []) coords.push([c[0], c[1]]);

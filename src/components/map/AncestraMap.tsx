@@ -1,20 +1,45 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import type { Feature, FeatureCollection } from 'geojson';
-import { featureBounds } from '@/lib/places/countryContext';
+import {
+  cameraBounds,
+  clipOutlineToMapBounds,
+  MAP_FIT_MAX_ZOOM,
+  outlineNeedsClip,
+  type MapCameraMode,
+} from '@/lib/places/mapCamera';
+import { ensureMaplibreWorker } from '@/lib/maplibreSetup';
 import { mapThemeTokens, type MapTheme } from '@/lib/mapTheme';
 import type { MapMarker } from '@/lib/places/mapEvents';
 
 type Props = {
+  /** Stable key for map re-init (avoid duplicate canvases when outline object identity changes). */
+  mapKey: string;
   outline: Feature | FeatureCollection;
   markers: MapMarker[];
   theme: MapTheme;
   height?: number;
-  interactive?: boolean;
+  cameraMode?: MapCameraMode;
+  countryCode?: string;
+  /** PNG export: transparent MapLibre background, no chrome. */
+  exportTransparent?: boolean;
+  onExportReady?: () => void;
   onMarkerHover?: (marker: MapMarker | null, x: number, y: number) => void;
 };
 
+function lockMapView(instance: import('maplibre-gl').Map): void {
+  instance.dragPan.disable();
+  instance.scrollZoom.disable();
+  instance.doubleClickZoom.disable();
+  instance.touchZoomRotate.disable();
+  instance.keyboard.disable();
+  instance.boxZoom.disable();
+  instance.dragRotate.disable();
+}
+
 function toFc(outline: Feature | FeatureCollection): FeatureCollection {
-  return outline.type === 'FeatureCollection' ? outline : { type: 'FeatureCollection', features: [outline] };
+  return outline.type === 'FeatureCollection'
+    ? outline
+    : { type: 'FeatureCollection', features: [outline] };
 }
 
 function markersFc(markers: MapMarker[]): FeatureCollection {
@@ -30,57 +55,101 @@ function markersFc(markers: MapMarker[]): FeatureCollection {
 }
 
 export function AncestraMap({
+  mapKey,
   outline,
   markers,
   theme,
   height = 320,
-  interactive = true,
+  cameraMode = 'country',
+  countryCode,
+  exportTransparent = false,
+  onExportReady,
   onMarkerHover,
 }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<import('maplibre-gl').Map | null>(null);
   const markersRef = useRef(markers);
-  markersRef.current = markers;
   const onHoverRef = useRef(onMarkerHover);
-  onHoverRef.current = onMarkerHover;
   const instanceId = useId().replace(/:/g, '');
   const [ready, setReady] = useState(false);
+
+  useEffect(() => {
+    markersRef.current = markers;
+    onHoverRef.current = onMarkerHover;
+  }, [markers, onMarkerHover]);
 
   useEffect(() => {
     let map: import('maplibre-gl').Map | null = null;
     let cancelled = false;
 
     (async () => {
-      const maplibregl = await import('maplibre-gl');
+      const maplibregl = await ensureMaplibreWorker();
       await import('maplibre-gl/dist/maplibre-gl.css');
-      if (cancelled || !containerRef.current) return;
+      const container = containerRef.current;
+      if (cancelled || !container) return;
 
       const fc = toFc(outline);
-      const bounds = featureBounds(fc);
+      const cameraOpts = countryCode ? { countryCode } : undefined;
+      const bounds = cameraBounds(fc, markers, cameraMode, cameraOpts);
+      const drawFc = outlineNeedsClip(fc, cameraOpts) ? clipOutlineToMapBounds(fc, bounds) : fc;
+      const fitMaxZoom = MAP_FIT_MAX_ZOOM[cameraMode];
       const tokens = mapThemeTokens(theme);
 
-      map = new maplibregl.Map({
-        container: containerRef.current,
-        style: { version: 8, sources: {}, layers: [] },
+      const instance = new maplibregl.Map({
+        container,
+        style: exportTransparent
+          ? {
+              version: 8,
+              sources: {},
+              layers: [
+                {
+                  id: 'export-bg',
+                  type: 'background',
+                  paint: { 'background-color': 'rgba(0,0,0,0)' },
+                },
+              ],
+            }
+          : { version: 8, sources: {}, layers: [] },
         bounds,
-        fitBoundsOptions: { padding: 32 },
-        interactive,
+        fitBoundsOptions: {
+          padding: cameraMode === 'country' ? 48 : 40,
+          ...(fitMaxZoom != null ? { maxZoom: fitMaxZoom } : {}),
+        },
+        renderWorldCopies: false,
+        interactive: Boolean(onMarkerHover),
         attributionControl: false,
         canvasContextAttributes: { preserveDrawingBuffer: true },
       });
-      mapRef.current = map;
+      if (cancelled) {
+        instance.remove();
+        return;
+      }
+      map = instance;
+      mapRef.current = instance;
+      lockMapView(instance);
 
-      map.on('load', () => {
-        if (!map) return;
-        map.addSource(`outline-${instanceId}`, { type: 'geojson', data: fc });
-        map.addLayer({
+      instance.on('error', (e) => {
+        console.error('MapLibre error', e.error);
+      });
+
+      instance.on('load', () => {
+        if (cancelled) return;
+        lockMapView(instance);
+        instance.resize();
+        instance.fitBounds(bounds, {
+          padding: cameraMode === 'country' ? 48 : 40,
+          duration: 0,
+          ...(fitMaxZoom != null ? { maxZoom: fitMaxZoom } : {}),
+        });
+        instance.addSource(`outline-${instanceId}`, { type: 'geojson', data: drawFc });
+        instance.addLayer({
           id: `outline-line-${instanceId}`,
           type: 'line',
           source: `outline-${instanceId}`,
           paint: { 'line-color': tokens.countryOutline, 'line-width': 2 },
         });
-        map.addSource(`pts-${instanceId}`, { type: 'geojson', data: markersFc(markers) });
-        map.addLayer({
+        instance.addSource(`pts-${instanceId}`, { type: 'geojson', data: markersFc(markers) });
+        instance.addLayer({
           id: `pts-${instanceId}`,
           type: 'circle',
           source: `pts-${instanceId}`,
@@ -91,25 +160,28 @@ export function AncestraMap({
             'circle-stroke-color': tokens.markerStroke,
           },
         });
+        if (exportTransparent) {
+          const canvas = instance.getCanvas();
+          canvas.style.background = 'transparent';
+        }
         setReady(true);
+        container.dataset.mapReady = 'true';
+        onExportReady?.();
       });
 
-      if (interactive) {
-        map.on('mousemove', (e) => {
-          if (!map) return;
-          const cb = onHoverRef.current;
-          if (!cb) return;
-          const features = map.queryRenderedFeatures(e.point, { layers: [`pts-${instanceId}`] });
-          if (features.length === 0) {
-            cb(null, 0, 0);
-            return;
-          }
-          const idx = features[0]?.properties?.idx as number;
-          const m = markersRef.current[idx];
-          if (m) cb(m, e.point.x, e.point.y);
-        });
-        map.on('mouseout', () => onHoverRef.current?.(null, 0, 0));
-      }
+      instance.on('mousemove', (e) => {
+        const cb = onHoverRef.current;
+        if (!cb) return;
+        const features = instance.queryRenderedFeatures(e.point, { layers: [`pts-${instanceId}`] });
+        if (features.length === 0) {
+          cb(null, 0, 0);
+          return;
+        }
+        const idx = features[0]?.properties?.idx as number;
+        const m = markersRef.current[idx];
+        if (m) cb(m, e.point.x, e.point.y);
+      });
+      instance.on('mouseout', () => onHoverRef.current?.(null, 0, 0));
     })();
 
     return () => {
@@ -118,16 +190,27 @@ export function AncestraMap({
       mapRef.current = null;
       setReady(false);
     };
-    // Map init once per outline/theme; marker updates use setData in a separate effect.
+    // Map init once per mapKey/theme; marker updates use setData in a separate effect.
     // eslint-disable-next-line react-hooks/exhaustive-deps -- maplibre lifecycle
-  }, [outline, theme, interactive, instanceId]);
+  }, [mapKey, theme, cameraMode, instanceId]);
 
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !ready) return;
-    const src = map.getSource(`pts-${instanceId}`) as import('maplibre-gl').GeoJSONSource | undefined;
+    const src = map.getSource(`pts-${instanceId}`) as
+      import('maplibre-gl').GeoJSONSource | undefined;
     src?.setData(markersFc(markers));
   }, [markers, ready, instanceId]);
 
-  return <div ref={containerRef} className="w-full rounded-lg overflow-hidden" style={{ height }} />;
+  return (
+    <div
+      ref={containerRef}
+      className={
+        exportTransparent
+          ? 'ancestra-map-export ancestra-map-static w-[820px] max-w-full overflow-hidden bg-transparent'
+          : 'ancestra-map-static w-full rounded-lg overflow-hidden'
+      }
+      style={{ height }}
+    />
+  );
 }

@@ -26,7 +26,9 @@
   "dependencies": {
     "@fontsource/montserrat": "^5.3.0",
     "@turf/bbox": "^7.5.1",
+    "@turf/bbox-clip": "^7.5.1",
     "@turf/boolean-point-in-polygon": "^7.5.1",
+    "@turf/difference": "^7.5.1",
     "@turf/distance": "^7.5.1",
     "@turf/helpers": "^7.5.1",
     "@xyflow/react": "^12.12.0",

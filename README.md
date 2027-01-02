@@ -91,7 +91,7 @@ npm run layout:report -- path/to/tree.ged    # one file
 
 - **Map** tab: country outlines (Ukraine uses OCHA COD-AB boundaries), then oblast/raion detail maps when place markers cluster.
 - Coordinates: GEDCOM `LATI`/`LONG`, Dexie `places` cache, or the Washington demo seed on the Map tab.
-- `npm run map:export` — CLI export (harness wiring in progress; see `scripts/map-export-image.ts`).
+- `npm run map:export -- tree.ged --people I5,I17 -o ./map-exports` — transparent PNG per country/oblast/raion + `manifest.json` (Playwright harness).
 
 Geo assets and attribution: `public/geo/README.md`.
 

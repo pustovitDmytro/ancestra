@@ -14,9 +14,11 @@ type Props = {
   markers: MapMarker[];
   tree: TreeState;
   theme: MapTheme;
+  /** Called after resolveDetailMaps finishes (export harness). */
+  onMapsResolved?: (maps: DetailMapSpec[]) => void;
 };
 
-export function MapPlacesStack({ markers, tree, theme }: Props) {
+export function MapPlacesStack({ markers, tree, theme, onMapsResolved }: Props) {
   const [maps, setMaps] = useState<DetailMapSpec[]>([]);
   const [hover, setHover] = useState<{ marker: MapMarker; x: number; y: number } | null>(null);
   const [query, setQuery] = useState('');
@@ -27,12 +29,20 @@ export function MapPlacesStack({ markers, tree, theme }: Props) {
       radiusKm: MAP_DETAIL_DEFAULT_RADIUS_KM,
       maxPointsInRadius: MAP_DETAIL_DEFAULT_MAX_POINTS_IN_RADIUS,
     }).then((m) => {
-      if (!cancelled) setMaps(m);
+      if (!cancelled) {
+        setMaps(m);
+        onMapsResolved?.(m);
+        if (typeof document !== 'undefined') {
+          document.documentElement.dataset.mapSectionCount = String(m.length);
+          document.documentElement.dataset.mapMarkers = String(markers.length);
+          document.documentElement.dataset.mapResolved = 'true';
+        }
+      }
     });
     return () => {
       cancelled = true;
     };
-  }, [markers]);
+  }, [markers, onMapsResolved]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -88,27 +98,33 @@ export function MapPlacesStack({ markers, tree, theme }: Props) {
       )}
 
       {countries.map((spec) => (
-        <MapSection key={spec.anchorId} title={`Країна — ${spec.regionLabel}`} anchorId={spec.anchorId}>
+        <MapSection
+          key={spec.anchorId}
+          title={`Країна — ${spec.regionLabel}`}
+          anchorId={spec.anchorId}
+        >
           <AncestraMap
+            mapKey={spec.anchorId}
             outline={spec.outline}
             markers={spec.markers}
             theme={theme}
+            countryCode={spec.countryCode}
             height={420}
             onMarkerHover={(marker, x, y) => setHover(marker ? { marker, x, y } : null)}
           />
         </MapSection>
       ))}
 
-      {oblasts.length > 0 && (
-        <h2 className="text-lg font-semibold text-ink">Області</h2>
-      )}
+      {oblasts.length > 0 && <h2 className="text-lg font-semibold text-ink">Області</h2>}
       {oblasts.map((spec) => (
         <MapSection key={spec.anchorId} title={spec.regionLabel} anchorId={spec.anchorId}>
           <AncestraMap
+            mapKey={spec.anchorId}
             outline={spec.outline}
             markers={spec.markers}
             theme={theme}
             height={360}
+            cameraMode="region"
             onMarkerHover={(marker, x, y) => setHover(marker ? { marker, x, y } : null)}
           />
         </MapSection>
@@ -118,16 +134,23 @@ export function MapPlacesStack({ markers, tree, theme }: Props) {
       {raions.map((spec) => (
         <MapSection key={spec.anchorId} title={spec.regionLabel} anchorId={spec.anchorId}>
           <AncestraMap
+            mapKey={spec.anchorId}
             outline={spec.outline}
             markers={spec.markers}
             theme={theme}
             height={340}
+            cameraMode="region"
             onMarkerHover={(marker, x, y) => setHover(marker ? { marker, x, y } : null)}
           />
         </MapSection>
       ))}
 
-      <MapEventTooltip marker={hover?.marker ?? null} x={hover?.x ?? 0} y={hover?.y ?? 0} tree={tree} />
+      <MapEventTooltip
+        marker={hover?.marker ?? null}
+        x={hover?.x ?? 0}
+        y={hover?.y ?? 0}
+        tree={tree}
+      />
     </div>
   );
 }

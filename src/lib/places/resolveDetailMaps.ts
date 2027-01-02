@@ -14,14 +14,25 @@ import {
   type AdminFeature,
   type CountryCode,
 } from '@/lib/places/countryContext';
-import type { Feature } from 'geojson';
+import type { Feature, FeatureCollection } from 'geojson';
+import { adminLabelMatchesHints, hintsForPlace, oblastHints } from '@/lib/places/adminHints';
+import { normalizePlaceKey } from '@/lib/places/normalizePlaceKey';
+import {
+  crimeaAdm1Feature,
+  russiaDisplayOutline,
+  russiaOutlineWithoutCrimea,
+} from '@/lib/places/russiaOutline';
+import { point } from '@turf/helpers';
+import booleanPointInPolygon from '@turf/boolean-point-in-polygon';
+
+let cachedRussiaOutline: Feature | null = null;
 
 export type DetailMapSpec = {
   kind: 'country' | 'oblast' | 'raion';
   countryCode: CountryCode;
   regionId: string;
   regionLabel: string;
-  outline: Feature;
+  outline: Feature | FeatureCollection;
   markers: MapMarker[];
   anchorId: string;
 };
@@ -50,17 +61,19 @@ export async function resolveDetailMaps(
   const out: DetailMapSpec[] = [];
 
   for (const [code, countryMarkers] of byCountry) {
-    const outline =
-      code === 'UKR'
-        ? ukraine.features[0]!
-        : neCountries.features.find((f) => (f.properties as { ISO_A2?: string }).ISO_A2 === code);
+    const outline = countryOutlineFeature(code, ukraine, neCountries, countryMarkers, ukrAdm1);
     if (outline) {
       out.push({
         kind: 'country',
         countryCode: code,
         regionId: code,
-        regionLabel: code === 'UKR' ? 'Ukraine' : ((outline.properties as { NAME?: string }).NAME ?? code),
-        outline: outline as Feature,
+        regionLabel:
+          code === 'UKR'
+            ? 'Ukraine'
+            : code === 'RU'
+              ? 'Russia'
+              : (((outline as Feature).properties as { NAME?: string } | undefined)?.NAME ?? code),
+        outline,
         markers: countryMarkers,
         anchorId: `map-country-${code}`,
       });
@@ -69,11 +82,63 @@ export async function resolveDetailMaps(
     if (code === 'UKR') {
       out.push(...ukraineRegionalMaps(countryMarkers, ukrAdm1, ukrAdm2, density));
     } else {
-      out.push(...neOblastMaps(countryMarkers, neAdm1, code, density));
+      out.push(...neOblastMaps(countryMarkers, neAdm1, code));
     }
   }
 
-  return out;
+  return dedupeDetailMaps(out);
+}
+
+function countryOutlineFeature(
+  code: CountryCode,
+  ukraine: Awaited<ReturnType<typeof loadUkraineAdm0>>,
+  neCountries: Awaited<ReturnType<typeof loadNeAdmin0>>,
+  markers: MapMarker[],
+  ukrAdm1: Awaited<ReturnType<typeof loadUkrAdmin1>>
+): Feature | FeatureCollection | undefined {
+  if (code === 'UKR') {
+    return ukraine.features[0] as Feature | undefined;
+  }
+  const ne = neCountries.features.find(
+    (f) => (f.properties as { ISO_A2?: string }).ISO_A2 === code
+  ) as Feature | undefined;
+  if (!ne) return undefined;
+  if (code === 'RU' && ukraine.features[0]) {
+    if (!cachedRussiaOutline) {
+      cachedRussiaOutline = russiaOutlineWithoutCrimea(
+        ne,
+        ukraine.features[0] as Feature,
+        crimeaAdm1Feature(ukrAdm1)
+      );
+    }
+    return russiaDisplayOutline(cachedRussiaOutline, ukraine.features[0] as Feature, markers);
+  }
+  return ne;
+}
+
+function dedupeDetailMaps(specs: DetailMapSpec[]): DetailMapSpec[] {
+  const seen = new Set<string>();
+  const merged: DetailMapSpec[] = [];
+  for (const spec of specs) {
+    if (seen.has(spec.anchorId)) continue;
+    seen.add(spec.anchorId);
+    merged.push(spec);
+  }
+  return merged;
+}
+
+const ISO2_TO_ADM0_A3: Record<string, string> = {
+  US: 'USA',
+  RU: 'RUS',
+  GB: 'GBR',
+  CN: 'CHN',
+  FR: 'FRA',
+  DE: 'DEU',
+  UA: 'UKR',
+};
+
+function adm0A3ForCountryCode(countryCode: string): string {
+  return ISO2_TO_ADM0_A3[countryCode] ?? countryCode;
 }
 
 function ukraineRegionalMaps(
@@ -83,7 +148,7 @@ function ukraineRegionalMaps(
   density: DensityOptions
 ): DetailMapSpec[] {
   const raionMaps: DetailMapSpec[] = [];
-  const raionGroups = groupByAdmin(markers, adm2);
+  const raionGroups = groupByAdmin(markers, adm2, 'raion');
   for (const [id, { feature, list }] of raionGroups) {
     if (list.length === 0) continue;
     if (isCrowded(list, density)) {
@@ -100,20 +165,18 @@ function ukraineRegionalMaps(
   }
 
   const oblastMaps: DetailMapSpec[] = [];
-  const oblastGroups = groupByAdmin(markers, adm1);
+  const oblastGroups = groupByAdmin(markers, adm1, 'oblast');
   for (const [id, { feature, list }] of oblastGroups) {
     if (list.length < 2) continue;
-    if (isCrowded(list, density)) {
-      oblastMaps.push({
-        kind: 'oblast',
-        countryCode: 'UKR',
-        regionId: id,
-        regionLabel: regionLabel(feature as AdminFeature),
-        outline: feature,
-        markers: list,
-        anchorId: `map-oblast-${id}`,
-      });
-    }
+    oblastMaps.push({
+      kind: 'oblast',
+      countryCode: 'UKR',
+      regionId: id,
+      regionLabel: regionLabel(feature as AdminFeature),
+      outline: feature,
+      markers: list,
+      anchorId: `map-oblast-${id}`,
+    });
   }
 
   return [...oblastMaps, ...raionMaps];
@@ -122,45 +185,72 @@ function ukraineRegionalMaps(
 function neOblastMaps(
   markers: MapMarker[],
   adm1: Awaited<ReturnType<typeof loadNeAdmin1>>,
-  countryCode: string,
-  density: DensityOptions
+  countryCode: string
 ): DetailMapSpec[] {
-  const iso3 = countryCode === 'US' ? 'USA' : countryCode;
+  const iso3 = adm0A3ForCountryCode(countryCode);
   const filtered = adm1.features.filter((f) => {
     const p = f.properties as { adm0_a3?: string; ADM0_A3?: string };
     return (p.adm0_a3 ?? p.ADM0_A3) === iso3;
   });
   const fc = { type: 'FeatureCollection' as const, features: filtered };
-  const groups = groupByAdmin(markers, fc);
+  const groups = groupByAdmin(markers, fc, 'oblast');
   const out: DetailMapSpec[] = [];
   for (const [id, { feature, list }] of groups) {
     if (list.length < 2) continue;
-    if (isCrowded(list, density)) {
-      out.push({
-        kind: 'oblast',
-        countryCode,
-        regionId: id,
-        regionLabel: regionLabel(feature as AdminFeature),
-        outline: feature as Feature,
-        markers: list,
-        anchorId: `map-oblast-${id}`,
-      });
-    }
+    out.push({
+      kind: 'oblast',
+      countryCode,
+      regionId: id,
+      regionLabel: regionLabel(feature as AdminFeature),
+      outline: feature as Feature,
+      markers: list,
+      anchorId: `map-oblast-${id}`,
+    });
   }
   return out;
 }
 
 function groupByAdmin(
   markers: MapMarker[],
-  fc: { features: Feature[] }
+  fc: { features: Feature[] },
+  level: 'oblast' | 'raion'
 ): Map<string, { feature: Feature; list: MapMarker[] }> {
+  const collection = { type: 'FeatureCollection' as const, features: fc.features };
   const map = new Map<string, { feature: Feature; list: MapMarker[] }>();
   for (const m of markers) {
-    const f = findAdminUnit(m.lng, m.lat, { type: 'FeatureCollection', features: fc.features });
+    const f = findAdminUnitForMarker(m, collection, level);
     if (!f) continue;
     const id = regionId(f);
     if (!map.has(id)) map.set(id, { feature: f as Feature, list: [] });
     map.get(id)!.list.push(m);
   }
   return map;
+}
+
+function findAdminUnitForMarker(
+  m: MapMarker,
+  fc: { type: 'FeatureCollection'; features: Feature[] },
+  level: 'oblast' | 'raion'
+): AdminFeature | null {
+  const catalog = [...new Set(m.events.map((e) => normalizePlaceKey(e.place)))];
+  const hints = hintsForPlace(catalog[0] ?? '', catalog);
+  const matchHints = level === 'oblast' ? oblastHints(hints) : hints;
+  const byPoint = findAdminUnit(m.lng, m.lat, fc);
+  if (byPoint && adminLabelMatchesHints(regionLabel(byPoint), matchHints, level)) {
+    return byPoint;
+  }
+  if (matchHints.oblast || matchHints.raion) {
+    const pt = point([m.lng, m.lat]);
+    for (const f of fc.features) {
+      const label = regionLabel(f as AdminFeature);
+      if (!adminLabelMatchesHints(label, matchHints, level)) continue;
+      try {
+        if (booleanPointInPolygon(pt, f as AdminFeature)) return f as AdminFeature;
+      } catch {
+        /* ignore */
+      }
+    }
+    return null;
+  }
+  return byPoint;
 }
