@@ -16,7 +16,7 @@ const HISTORY_MAX = 50;
 /** Edits with the same coalesce key closer than this merge into one undo step */
 const COALESCE_MS = 1500;
 
-export type AppView = 'tree' | 'people' | 'events';
+export type AppView = 'tree' | 'people' | 'events' | 'map';
 
 /** `readonly`: another tab holds the tree; `disabled`: the saved tree could not be loaded */
 export type PersistenceState = 'ok' | 'error' | 'readonly' | 'disabled';

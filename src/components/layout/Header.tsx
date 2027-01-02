@@ -6,6 +6,7 @@ const VIEWS: { id: AppView; label: string }[] = [
   { id: 'tree', label: 'Tree' },
   { id: 'people', label: 'People' },
   { id: 'events', label: 'Events' },
+  { id: 'map', label: 'Map' },
 ];
 
 export function Header({ theme, setTheme }: { theme: Theme; setTheme: (theme: Theme) => void }) {

@@ -38,6 +38,9 @@ export interface FamilyEvent {
   type: string;
   date?: string;
   place?: string;
+  /** WGS84 from GEDCOM LATI/LONG when present */
+  lat?: number;
+  lng?: number;
   /** EVEN type, occupation title, or other level-1 value */
   description?: string;
   personIds: PersonId[];

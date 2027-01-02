@@ -1,5 +1,6 @@
 import Dexie, { type Table } from 'dexie';
 import { standKey } from '@/lib/stand';
+import type { GeocodedPlace } from '@/db/places';
 import type { TreeState } from '@/types';
 
 interface TreeRow {
@@ -9,10 +10,12 @@ interface TreeRow {
 
 class AncestraDB extends Dexie {
   tree!: Table<TreeRow, string>;
+  places!: Table<GeocodedPlace, string>;
 
   constructor() {
     super(standKey('ancestra'));
     this.version(1).stores({ tree: 'id' });
+    this.version(2).stores({ tree: 'id', places: 'key' });
   }
 }
 

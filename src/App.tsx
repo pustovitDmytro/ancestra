@@ -6,6 +6,7 @@ import { Toolbar } from '@/components/toolbar/Toolbar';
 import { FamilyTreeCanvas } from '@/components/tree/FamilyTreeCanvas';
 import { PeopleCatalog } from '@/components/people/PeopleCatalog';
 import { FamilyEventsTimeline } from '@/components/events/FamilyEventsTimeline';
+import { TreeMapView } from '@/components/map/TreeMapView';
 import { PersonPanel } from '@/components/person/PersonPanel';
 import { EmptyState } from '@/components/empty/EmptyState';
 import { TreeStats } from '@/components/stats/TreeStats';
@@ -42,6 +43,8 @@ export default function App() {
           <PeopleCatalog />
         ) : view === 'events' ? (
           <FamilyEventsTimeline />
+        ) : view === 'map' ? (
+          <TreeMapView />
         ) : (
           <div className="flex flex-1 flex-col lg:flex-row min-h-0">
             <main className="flex flex-1 flex-col min-h-0 p-4 md:p-6 min-w-0">

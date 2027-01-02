@@ -87,6 +87,14 @@ npm run layout:report                        # all fixtures and ged/
 npm run layout:report -- path/to/tree.ged    # one file
 ```
 
+## Maps
+
+- **Map** tab: country outlines (Ukraine uses OCHA COD-AB boundaries), then oblast/raion detail maps when place markers cluster.
+- Coordinates: GEDCOM `LATI`/`LONG`, Dexie `places` cache, or the Washington demo seed on the Map tab.
+- `npm run map:export -- tree.ged --people I5,I17 -o ./map-exports` — transparent PNG per country/oblast/raion + `manifest.json` (Playwright harness).
+
+Geo assets and attribution: `public/geo/README.md`.
+
 ## Export tree as PNG (CLI)
 
 Renders the same pedigree view as the app (no minimap or zoom controls) and saves a PNG with a **transparent** background by default. Requires Playwright Chromium (`npm run test:visual:install`).

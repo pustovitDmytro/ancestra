@@ -251,3 +251,8 @@ body {
 .family-tree-canvas .react-flow__minimap {
   background-color: var(--tree-minimap-bg) !important;
 }
+
+.ancestra-map-static .maplibregl-control-container,
+.ancestra-map-static .maplibregl-canary {
+  display: none;
+}

@@ -11,6 +11,11 @@ html[data-export-transparent='true'] #root {
   background: transparent !important;
 }
 
+html[data-export-transparent='true'] .ancestra-map-export,
+html[data-export-transparent='true'] .ancestra-map-export .maplibregl-canvas {
+  background: transparent !important;
+}
+
 /* Keep screenshots focused on the tree layout */
 .family-tree-controls,
 .react-flow__minimap,

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
+import { PersonPlacesSection } from '@/components/map/PersonPlacesSection';
 import { Silhouette } from '@/components/avatar/Silhouette';
 import { TreeStats } from '@/components/stats/TreeStats';
 import { compressImage } from '@/lib/image';
@@ -158,6 +159,7 @@ export function PersonPanel({ personId, onClose }: Props) {
         </div>
 
         <PersonFields key={person.id} person={person} />
+        <PersonPlacesSection personId={person.id} />
 
         <section>
           <h3 className="text-xs font-semibold uppercase tracking-wide text-ink-muted mb-2">

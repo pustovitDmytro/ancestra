@@ -18,14 +18,22 @@
     "test:visual:install": "playwright install chromium",
     "layout:report": "vite-node scripts/layout-report.ts",
     "tree:export": "vite-node scripts/tree-export-image.ts",
+    "map:export": "vite-node scripts/map-export-image.ts",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
   },
   "dependencies": {
     "@fontsource/montserrat": "^5.3.0",
+    "@turf/bbox": "^7.5.1",
+    "@turf/bbox-clip": "^7.5.1",
+    "@turf/boolean-point-in-polygon": "^7.5.1",
+    "@turf/difference": "^7.5.1",
+    "@turf/distance": "^7.5.1",
+    "@turf/helpers": "^7.5.1",
     "@xyflow/react": "^12.12.0",
     "dexie": "^4.4.6",
+    "maplibre-gl": "^6.23.1",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "zustand": "^5.0.15"
